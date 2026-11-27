@@ -2,18 +2,17 @@
   "versionName": "1.0.1",
   "versionCode": 2,
   "releaseDate": "2026-11-27",
-  "releaseTimestampMs": 1795821784720,
+  "releaseTimestampMs": 1795823021819,
   "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.1/AurisCut-v1.0.1.apk",
-  "sha256": "7b28ce146e9aef459fd07eda230a5fd82b2f1b3173261884b5881fc9b41f1e02",
+  "sha256": "41e060e09d2bfeaffcb58326fd3ebe17ef6b10652acd698b536584232da2a704",
   "mandatory": false,
   "notes": [
+    "feat: implement splash screen and signing check",
     "refactor: update UI labels and increment version",
     "chore: migrate project repository to MEYYYNASH/AurisCut",
     "feat(update): implement OTA update manager and UI",
     "feat(ai): integrate Firebase AI and App Check",
-    "feat(update): implement fallback update check and UI banner",
-    "feat: initialize project structure and base UI",
-    "Initial commit"
+    "feat(update): implement fallback update check and UI banner"
   ],
   "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.0.1"
 }
