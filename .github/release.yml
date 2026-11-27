@@ -1,0 +1,29 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - duplicate
+  categories:
+    - title: "Video & Multi-Track Timeline"
+      labels:
+        - video
+        - timeline
+        - editor
+        - enhancement
+    - title: "Audio, Beats & Khmer Creator Tools"
+      labels:
+        - audio
+        - khmer
+        - localization
+    - title: "In-App Updater & Releases"
+      labels:
+        - updater
+        - release
+        - ci
+    - title: "Bug Fixes & Stability"
+      labels:
+        - bug
+        - fix
+    - title: "Other Changes"
+      labels:
+        - "*"

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.FileCopy
 import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -75,6 +76,7 @@ import com.example.model.VideoTemplateItem
 import com.example.ui.theme.AurisCyanAccent
 import com.example.ui.theme.AurisGoldAccent
 import com.example.ui.theme.KantumruyProKhmerFamily
+import com.example.update.UpdateUiState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -83,6 +85,7 @@ import java.util.Locale
 fun HomeScreen(
     projects: List<ProjectEntity>,
     isKhmer: Boolean,
+    updateUiState: UpdateUiState = UpdateUiState.Idle,
     onNewProjectClick: () -> Unit,
     onQuickToolClick: (String, EditorBottomSheetType) -> Unit,
     onSeeAllTemplatesClick: () -> Unit,
@@ -157,6 +160,60 @@ fun HomeScreen(
                         contentDescription = "Settings",
                         tint = MaterialTheme.colorScheme.onSurface
                     )
+                }
+            }
+        }
+
+        // Optional GitHub Home Release Update Banner (shown only when a newer versionCode exists)
+        if (updateUiState is UpdateUiState.UpdateAvailable) {
+            item {
+                val comparison = updateUiState.comparison
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onSettingsClick)
+                        .testTag("home_github_release_banner"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = AurisCyanAccent.copy(alpha = 0.14f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AurisCyanAccent.copy(alpha = 0.55f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SystemUpdate,
+                            contentDescription = "Update available",
+                            tint = AurisCyanAccent,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = comparison.statusHeadline,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = "GitHub Release v${comparison.latestRelease.versionName} (build ${comparison.latestRelease.versionCode}) ready to install",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "Update",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AurisCyanAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

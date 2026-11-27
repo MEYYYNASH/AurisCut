@@ -340,18 +340,27 @@ class GitHubUpdateService(private val context: Context) {
                 }
             }
 
-            // Preferred approach: check if update.json is attached to the release for authoritative versionCode
+            // Preferred approach: check release-attached update.json first, then repo-root update.json
             var parsedVersionName = tagName.ifEmpty { "1.0.0" }
             var parsedVersionCode = parseVersionCodeFallback(tagName, releaseNotes)
             var parsedReleaseNotes = releaseNotes
             var minSupportedCode = 1L
 
-            if (updateJsonUrl.isNotBlank() && isTrustedGitHubAssetUrl(updateJsonUrl, cleanOwner, cleanRepo)) {
+            val candidateMetadataUrls = buildList {
+                if (updateJsonUrl.isNotBlank() && isTrustedGitHubAssetUrl(updateJsonUrl, cleanOwner, cleanRepo)) {
+                    add(updateJsonUrl)
+                }
+                add("https://raw.githubusercontent.com/$cleanOwner/$cleanRepo/main/update.json")
+            }
+
+            for (metaUrl in candidateMetadataUrls) {
+                if (!isTrustedGitHubAssetUrl(metaUrl, cleanOwner, cleanRepo)) continue
                 try {
                     val metaReq = Request.Builder()
-                        .url(updateJsonUrl)
+                        .url(metaUrl)
                         .header("User-Agent", "AurisCut-Android-Updater")
                         .build()
+                    var loaded = false
                     okHttpClient.newCall(metaReq).execute().use { metaResp ->
                         if (metaResp.isSuccessful) {
                             val metaBody = metaResp.body?.string().orEmpty()
@@ -366,10 +375,12 @@ class GitHubUpdateService(private val context: Context) {
                             }
                             parsedReleaseNotes = metaObj.optString("releaseNotes", parsedReleaseNotes)
                             minSupportedCode = metaObj.optLong("minimumSupportedVersionCode", 1L)
+                            loaded = true
                         }
                     }
+                    if (loaded) break
                 } catch (_: Exception) {
-                    // Continue with release asset metadata
+                    // Try next metadata source or continue with release asset metadata
                 }
             }
 

@@ -318,6 +318,7 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
                         HomeScreen(
                             projects = activeProjects,
                             isKhmer = preferences.isKhmerLocale,
+                            updateUiState = updateUiState,
                             onNewProjectClick = {
                                 launchMultiMediaPicker(MediaPickIntentMode.NEW_PROJECT)
                             },
