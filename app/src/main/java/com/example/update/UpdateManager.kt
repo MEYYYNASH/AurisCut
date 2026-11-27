@@ -1,5 +1,6 @@
 package com.example.update
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -8,7 +9,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.StatFs
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
@@ -130,7 +133,9 @@ sealed interface OtaUpdateState {
 
     data class ReadyToInstall(
         val manifest: ReleaseManifest,
-        val apkFile: File
+        val apkFile: File,
+        val hasSigningCertMismatch: Boolean = false,
+        val exportedPathMessage: String? = null
     ) : OtaUpdateState
 
     data class PermissionRequired(
@@ -432,7 +437,12 @@ class UpdateManager(
                 val partialBytes = if (partFile.exists()) partFile.length() else 0L
 
                 if (readyApk.exists() && isValidDownloadedApk(readyApk, manifest)) {
-                    _state.value = OtaUpdateState.ReadyToInstall(manifest, readyApk)
+                    val certMismatch = !hasMatchingSigningCertificate(readyApk)
+                    _state.value = OtaUpdateState.ReadyToInstall(
+                        manifest = manifest,
+                        apkFile = readyApk,
+                        hasSigningCertMismatch = certMismatch
+                    )
                 } else {
                     _state.value = OtaUpdateState.UpdateAvailable(
                         installed = installed,
@@ -465,7 +475,17 @@ class UpdateManager(
 
         val readyApk = apkFileFor(manifest)
         if (readyApk.exists() && isValidDownloadedApk(readyApk, manifest)) {
-            proceedToInstall(manifest, readyApk)
+            val certMismatch = !hasMatchingSigningCertificate(readyApk)
+            if (certMismatch) {
+                _dialogVisible.value = true
+                _state.value = OtaUpdateState.ReadyToInstall(
+                    manifest = manifest,
+                    apkFile = readyApk,
+                    hasSigningCertMismatch = true
+                )
+            } else {
+                proceedToInstall(manifest, readyApk)
+            }
             return
         }
 
@@ -736,7 +756,7 @@ class UpdateManager(
                 return
             }
 
-            val pkgError = verifyApkArchive(finalApk)
+            val pkgError = validateApkPackage(finalApk)
             if (pkgError != null) {
                 finalApk.delete()
                 _state.value = OtaUpdateState.Error(
@@ -747,8 +767,15 @@ class UpdateManager(
                 return
             }
 
-            _state.value = OtaUpdateState.ReadyToInstall(manifest, finalApk)
-            proceedToInstall(manifest, finalApk)
+            val certMismatch = !hasMatchingSigningCertificate(finalApk)
+            _state.value = OtaUpdateState.ReadyToInstall(
+                manifest = manifest,
+                apkFile = finalApk,
+                hasSigningCertMismatch = certMismatch
+            )
+            if (!certMismatch) {
+                proceedToInstall(manifest, finalApk)
+            }
         } catch (e: CancellationException) {
             if (cancelRequested) {
                 partFile.delete()
@@ -853,21 +880,91 @@ class UpdateManager(
         }
     }
 
-    private fun verifyApkArchive(apkFile: File): String? {
+    fun exportVerifiedApkToDownloads(manifest: ReleaseManifest, apkFile: File) {
+        if (!apkFile.exists()) {
+            _state.value = OtaUpdateState.Error(
+                title = "Installer File Missing",
+                message = "The downloaded APK could not be located. Please download again.",
+                manifest = manifest
+            )
+            return
+        }
+        scope.launch {
+            val fileName = "AurisCut-v${manifest.versionName}.apk"
+            val savedLabel: String? = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    if (uri != null) {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            FileInputStream(apkFile).use { input -> input.copyTo(out) }
+                        }
+                        values.clear()
+                        values.put(MediaStore.Downloads.IS_PENDING, 0)
+                        resolver.update(uri, values, null, null)
+                        "Saved to Downloads/$fileName"
+                    } else {
+                        null
+                    }
+                } else {
+                    val uri = FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        apkFile
+                    )
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/vnd.android.package-archive"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(
+                        Intent.createChooser(shareIntent, "Save $fileName").apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    )
+                    "Opened save/share sheet for $fileName"
+                }
+            } catch (_: Exception) {
+                null
+            }
+
+            val current = _state.value
+            if (current is OtaUpdateState.ReadyToInstall) {
+                _state.value = current.copy(
+                    exportedPathMessage = savedLabel
+                        ?: "Could not save automatically. Open the GitHub release page to download $fileName."
+                )
+            }
+        }
+    }
+
+    fun uninstallCurrentPackage() {
+        try {
+            val intent = Intent(
+                Intent.ACTION_DELETE,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun validateApkPackage(apkFile: File): String? {
         if (!apkFile.exists() || apkFile.length() < 64L) {
             return "Downloaded APK file is empty or corrupted."
         }
         return try {
             val pm = context.packageManager
-            val archiveInfo: PackageInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageArchiveInfo(
-                    apkFile.absolutePath,
-                    PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
-            }
+            val archiveInfo: PackageInfo? = getArchivePackageInfo(pm, apkFile)
             if (archiveInfo == null) {
                 return "File is not a valid Android APK package."
             }
@@ -879,6 +976,16 @@ class UpdateManager(
             if (archiveCode < installed.versionCode) {
                 return "Downgrade blocked (APK build $archiveCode < installed ${installed.versionCode})."
             }
+            null
+        } catch (e: Exception) {
+            "Failed to inspect APK archive: ${e.localizedMessage}"
+        }
+    }
+
+    internal fun hasMatchingSigningCertificate(apkFile: File): Boolean {
+        return try {
+            val pm = context.packageManager
+            val archiveInfo = getArchivePackageInfo(pm, apkFile) ?: return true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val installedInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     pm.getPackageInfo(
@@ -889,24 +996,57 @@ class UpdateManager(
                     @Suppress("DEPRECATION")
                     pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
                 }
-                val installedSigners = installedInfo.signingInfo?.apkContentsSigners
-                    ?.map { it.toCharsString() }?.toSet().orEmpty()
-                val archiveSigners = archiveInfo.signingInfo?.apkContentsSigners
-                    ?.map { it.toCharsString() }?.toSet().orEmpty()
-                if (installedSigners.isNotEmpty() && archiveSigners.isNotEmpty() &&
-                    installedSigners.intersect(archiveSigners).isEmpty()
-                ) {
-                    return "APK signing certificate does not match installed AurisCut build."
+                val installedSigners = extractSignersP(installedInfo)
+                val archiveSigners = extractSignersP(archiveInfo)
+                if (installedSigners.isEmpty() || archiveSigners.isEmpty()) {
+                    true
+                } else {
+                    installedSigners.intersect(archiveSigners).isNotEmpty()
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val installedInfo = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+                @Suppress("DEPRECATION")
+                val installedSigners = installedInfo.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+                @Suppress("DEPRECATION")
+                val archiveSigners = archiveInfo.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+                if (installedSigners.isEmpty() || archiveSigners.isEmpty()) {
+                    true
+                } else {
+                    installedSigners.intersect(archiveSigners).isNotEmpty()
                 }
             }
-            null
-        } catch (e: Exception) {
-            "Failed to inspect APK archive: ${e.localizedMessage}"
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun getArchivePackageInfo(pm: PackageManager, apkFile: File): PackageInfo? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageArchiveInfo(
+                apkFile.absolutePath,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+        }
+    }
+
+    private fun extractSignersP(packageInfo: PackageInfo): Set<String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return emptySet()
+        val info = packageInfo.signingInfo ?: return emptySet()
+        return buildSet {
+            info.apkContentsSigners?.forEach { add(it.toCharsString()) }
+            info.signingCertificateHistory?.forEach { add(it.toCharsString()) }
         }
     }
 
     private fun isValidDownloadedApk(file: File, manifest: ReleaseManifest): Boolean {
-        return verifyChecksum(file, manifest.sha256) == null && verifyApkArchive(file) == null
+        return verifyChecksum(file, manifest.sha256) == null && validateApkPackage(file) == null
     }
 
     private fun cleanupObsoleteArtifacts(

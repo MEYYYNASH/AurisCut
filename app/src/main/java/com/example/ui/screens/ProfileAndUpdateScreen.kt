@@ -107,6 +107,8 @@ fun ProfileAndSettingsScreen(
     onResumeOtaDownload: () -> Unit,
     onCancelOtaDownload: () -> Unit,
     onInstallOtaApk: (ReleaseManifest, File) -> Unit,
+    onSaveApkToDownloads: (ReleaseManifest, File) -> Unit = { _, _ -> },
+    onUninstallCurrentApp: () -> Unit = {},
     onOpenUnknownSourcesSettings: () -> Unit,
     onDismissUpdateState: () -> Unit
 ) {
@@ -124,6 +126,8 @@ fun ProfileAndSettingsScreen(
             onResumeOtaDownload = onResumeOtaDownload,
             onCancelOtaDownload = onCancelOtaDownload,
             onInstallOtaApk = onInstallOtaApk,
+            onSaveApkToDownloads = onSaveApkToDownloads,
+            onUninstallCurrentApp = onUninstallCurrentApp,
             onOpenUnknownSourcesSettings = onOpenUnknownSourcesSettings,
             onDismissUpdateState = onDismissUpdateState
         )
@@ -171,6 +175,8 @@ fun ProfileAndSettingsScreen(
                 onResumeDownload = onResumeOtaDownload,
                 onCancelDownload = onCancelOtaDownload,
                 onInstallApk = onInstallOtaApk,
+                onSaveApkToDownloads = onSaveApkToDownloads,
+                onUninstallCurrentApp = onUninstallCurrentApp,
                 onOpenPermissionSettings = onOpenUnknownSourcesSettings,
                 onDismiss = onDismissUpdateState,
                 onOpenFullUpdater = onOpenAboutSubscreen
@@ -624,6 +630,8 @@ fun AboutAurisCutUpdateScreen(
     onResumeOtaDownload: () -> Unit,
     onCancelOtaDownload: () -> Unit,
     onInstallOtaApk: (ReleaseManifest, File) -> Unit,
+    onSaveApkToDownloads: (ReleaseManifest, File) -> Unit = { _, _ -> },
+    onUninstallCurrentApp: () -> Unit = {},
     onOpenUnknownSourcesSettings: () -> Unit,
     onDismissUpdateState: () -> Unit
 ) {
@@ -811,6 +819,8 @@ fun AboutAurisCutUpdateScreen(
                         onResumeDownload = onResumeOtaDownload,
                         onCancelDownload = onCancelOtaDownload,
                         onInstallApk = onInstallOtaApk,
+                        onSaveApkToDownloads = onSaveApkToDownloads,
+                        onUninstallCurrentApp = onUninstallCurrentApp,
                         onOpenPermissionSettings = onOpenUnknownSourcesSettings,
                         onRetryCheck = { onCheckForUpdates(ownerInput, repoInput, null) },
                         onDismiss = onDismissUpdateState

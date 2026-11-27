@@ -235,4 +235,34 @@ class ExampleRobolectricTest {
             )
         )
     }
+
+    @Test
+    fun `ReadyToInstall supports signing certificate mismatch recovery state`() {
+        val manifest = com.example.update.ReleaseManifest(
+            versionName = "1.0.1",
+            versionCode = 2L,
+            releaseDate = "2026-11-27",
+            releaseTimestampMs = 1795814400000L,
+            apkUrl = "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.1/AurisCut-v1.0.1.apk"
+        )
+        val dummyApk = java.io.File.createTempFile("auriscut_ready_test", ".apk")
+        try {
+            val state = com.example.update.OtaUpdateState.ReadyToInstall(
+                manifest = manifest,
+                apkFile = dummyApk,
+                hasSigningCertMismatch = true,
+                exportedPathMessage = "Saved to Downloads/AurisCut-v1.0.1.apk"
+            )
+            assertTrue(state.hasSigningCertMismatch)
+            assertEquals("Saved to Downloads/AurisCut-v1.0.1.apk", state.exportedPathMessage)
+        } finally {
+            dummyApk.delete()
+        }
+    }
+
+    @Test
+    fun `AurisSplashConfig defaults enforce 3s minimum display and 800ms iris exit`() {
+        assertEquals(3000L, com.example.ui.screens.AurisSplashConfig.MIN_DISPLAY_DURATION_MS)
+        assertEquals(800, com.example.ui.screens.AurisSplashConfig.EXIT_IRIS_DURATION_MS)
+    }
 }

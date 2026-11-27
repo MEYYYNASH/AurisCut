@@ -143,11 +143,19 @@ fun OtaHomeBanner(
             "Tap to resume v${state.manifest.versionName}",
             colors.amber
         )
-        is OtaUpdateState.ReadyToInstall -> Triple(
-            "Update Ready to Install",
-            "v${state.manifest.versionName} verified (SHA-256) • Tap to install",
-            colors.success
-        )
+        is OtaUpdateState.ReadyToInstall -> if (state.hasSigningCertMismatch) {
+            Triple(
+                "Update Ready — Reinstall Required",
+                "v${state.manifest.versionName} verified (SHA-256) • Different signing key",
+                colors.amber
+            )
+        } else {
+            Triple(
+                "Update Ready to Install",
+                "v${state.manifest.versionName} verified (SHA-256) • Tap to install",
+                colors.success
+            )
+        }
         is OtaUpdateState.PermissionRequired -> Triple(
             "Install Permission Needed",
             "Allow 'Install unknown apps' to finish updating to v${state.manifest.versionName}",
@@ -244,6 +252,8 @@ fun OtaUpdateDialog(
     onResumeDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstallApk: (ReleaseManifest, File) -> Unit,
+    onSaveApkToDownloads: (ReleaseManifest, File) -> Unit = { _, _ -> },
+    onUninstallCurrentApp: () -> Unit = {},
     onOpenPermissionSettings: () -> Unit,
     onRetryCheck: () -> Unit,
     onDismiss: () -> Unit
@@ -366,6 +376,8 @@ fun OtaUpdateDialog(
                     onResumeDownload = onResumeDownload,
                     onCancelDownload = onCancelDownload,
                     onInstallApk = onInstallApk,
+                    onSaveApkToDownloads = onSaveApkToDownloads,
+                    onUninstallCurrentApp = onUninstallCurrentApp,
                     onOpenPermissionSettings = onOpenPermissionSettings,
                     onRetryCheck = onRetryCheck,
                     onDismiss = onDismiss
@@ -385,6 +397,8 @@ fun OtaInteractiveStateBody(
     onResumeDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstallApk: (ReleaseManifest, File) -> Unit,
+    onSaveApkToDownloads: (ReleaseManifest, File) -> Unit = { _, _ -> },
+    onUninstallCurrentApp: () -> Unit = {},
     onOpenPermissionSettings: () -> Unit,
     onRetryCheck: () -> Unit,
     onDismiss: () -> Unit
@@ -813,39 +827,135 @@ fun OtaInteractiveStateBody(
         }
 
         is OtaUpdateState.ReadyToInstall -> {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(spacing.sm)
-            ) {
-                Text(
-                    text = "Verified & Ready to Install",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.success
-                )
-                Text(
-                    text = "AurisCut v${state.manifest.versionName} passed SHA-256 checksum and signature verification.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted
-                )
-                val installInteraction = remember { MutableInteractionSource() }
-                Button(
-                    onClick = { onInstallApk(state.manifest, state.apkFile) },
-                    interactionSource = installInteraction,
+            if (state.hasSigningCertMismatch) {
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = spacing.minTouchTarget)
-                        .aurisPressScale(installInteraction)
-                        .testTag("install_now_button"),
+                        .testTag("update_state_cert_mismatch"),
                     shape = RoundedCornerShape(radius.button),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.success,
-                        contentColor = colors.onSuccess
-                    )
+                    color = colors.amberSoft,
+                    border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.5f))
                 ) {
-                    Icon(Icons.Outlined.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Install Now", fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier.padding(spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                    ) {
+                        Text(
+                            text = "Verified — Different Signing Key",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.amber
+                        )
+                        Text(
+                            text = "AurisCut v${state.manifest.versionName} passed SHA-256 verification, but it was signed with a different certificate than the installed build. Save the APK to Downloads, uninstall this version, then open the saved APK to complete the update.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.text
+                        )
+                        if (!state.exportedPathMessage.isNullOrBlank()) {
+                            Surface(
+                                color = colors.successSoft,
+                                shape = RoundedCornerShape(radius.chip)
+                            ) {
+                                Text(
+                                    text = state.exportedPathMessage,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.success,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                        val saveInteraction = remember { MutableInteractionSource() }
+                        Button(
+                            onClick = { onSaveApkToDownloads(state.manifest, state.apkFile) },
+                            interactionSource = saveInteraction,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = spacing.minTouchTarget)
+                                .aurisPressScale(saveInteraction)
+                                .testTag("save_apk_downloads_button"),
+                            shape = RoundedCornerShape(radius.button),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.amber,
+                                contentColor = colors.onAmber
+                            )
+                        ) {
+                            Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Save APK to Downloads", fontWeight = FontWeight.Bold)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                        ) {
+                            val uninstallInteraction = remember { MutableInteractionSource() }
+                            OutlinedButton(
+                                onClick = onUninstallCurrentApp,
+                                interactionSource = uninstallInteraction,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = spacing.minTouchTarget)
+                                    .aurisPressScale(uninstallInteraction)
+                                    .testTag("uninstall_for_update_button"),
+                                shape = RoundedCornerShape(radius.button),
+                                border = BorderStroke(1.dp, colors.divider),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger)
+                            ) {
+                                Text("Uninstall App", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            val installInteraction = remember { MutableInteractionSource() }
+                            OutlinedButton(
+                                onClick = { onInstallApk(state.manifest, state.apkFile) },
+                                interactionSource = installInteraction,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = spacing.minTouchTarget)
+                                    .aurisPressScale(installInteraction)
+                                    .testTag("try_install_anyway_button"),
+                                shape = RoundedCornerShape(radius.button),
+                                border = BorderStroke(1.dp, colors.divider),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+                            ) {
+                                Text("Try Installer", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                ) {
+                    Text(
+                        text = "Verified & Ready to Install",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.success
+                    )
+                    Text(
+                        text = "AurisCut v${state.manifest.versionName} passed SHA-256 checksum and signature verification.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted
+                    )
+                    val installInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = { onInstallApk(state.manifest, state.apkFile) },
+                        interactionSource = installInteraction,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = spacing.minTouchTarget)
+                            .aurisPressScale(installInteraction)
+                            .testTag("install_now_button"),
+                        shape = RoundedCornerShape(radius.button),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.success,
+                            contentColor = colors.onSuccess
+                        )
+                    ) {
+                        Icon(Icons.Outlined.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Install Now", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -1133,6 +1243,8 @@ fun SoftwareUpdateSettingsSection(
     onResumeDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstallApk: (ReleaseManifest, File) -> Unit,
+    onSaveApkToDownloads: (ReleaseManifest, File) -> Unit = { _, _ -> },
+    onUninstallCurrentApp: () -> Unit = {},
     onOpenPermissionSettings: () -> Unit,
     onDismiss: () -> Unit,
     onOpenFullUpdater: () -> Unit
@@ -1188,11 +1300,19 @@ fun SoftwareUpdateSettingsSection(
             "Downloading v${updateState.manifest.versionName} (${updateState.progressPercent}%)",
             "${UpdateManager.formatBytesMb(updateState.downloadedBytes)} • ${updateState.speedLabel}"
         )
-        is OtaUpdateState.ReadyToInstall -> Triple(
-            colors.success,
-            "Update v${updateState.manifest.versionName} ready",
-            "SHA-256 verified. Tap Install Now below to update."
-        )
+        is OtaUpdateState.ReadyToInstall -> if (updateState.hasSigningCertMismatch) {
+            Triple(
+                colors.amber,
+                "Reinstall needed for v${updateState.manifest.versionName}",
+                "SHA-256 verified. Save APK & uninstall the old mismatched build."
+            )
+        } else {
+            Triple(
+                colors.success,
+                "Update v${updateState.manifest.versionName} ready",
+                "SHA-256 verified. Tap Install Now below to update."
+            )
+        }
         is OtaUpdateState.UpdateAvailable -> Triple(
             colors.amber,
             updateState.headline,
@@ -1340,12 +1460,19 @@ fun SoftwareUpdateSettingsSection(
                             }
                             is OtaUpdateState.UpToDate,
                             is OtaUpdateState.NewerInstalled,
-                            is OtaUpdateState.ReadyToInstall,
                             is OtaUpdateState.Installing -> {
                                 Icon(
                                     imageVector = Icons.Outlined.CheckCircle,
                                     contentDescription = "Up to date",
                                     tint = colors.success,
+                                    modifier = Modifier.size(spacing.iconSize)
+                                )
+                            }
+                            is OtaUpdateState.ReadyToInstall -> {
+                                Icon(
+                                    imageVector = if (updateState.hasSigningCertMismatch) Icons.Outlined.Info else Icons.Outlined.CheckCircle,
+                                    contentDescription = if (updateState.hasSigningCertMismatch) "Reinstall needed" else "Ready to install",
+                                    tint = if (updateState.hasSigningCertMismatch) colors.amber else colors.success,
                                     modifier = Modifier.size(spacing.iconSize)
                                 )
                             }
@@ -1458,6 +1585,8 @@ fun SoftwareUpdateSettingsSection(
                     onResumeDownload = onResumeDownload,
                     onCancelDownload = onCancelDownload,
                     onInstallApk = onInstallApk,
+                    onSaveApkToDownloads = onSaveApkToDownloads,
+                    onUninstallCurrentApp = onUninstallCurrentApp,
                     onOpenPermissionSettings = onOpenPermissionSettings,
                     onRetryCheck = onCheckForUpdates,
                     onDismiss = onDismiss

@@ -126,11 +126,13 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
             echo "store_password=${STORE_PASSWORD}" >> "$GITHUB_OUTPUT"
             echo "key_password=${KEY_PASSWORD}" >> "$GITHUB_OUTPUT"
+            echo "ephemeral_keystore=false" >> "$GITHUB_OUTPUT"
           elif [ -f "$KEYSTORE_FILE" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "store_password=${STORE_PASSWORD}" >> "$GITHUB_OUTPUT"
             echo "key_password=${KEY_PASSWORD}" >> "$GITHUB_OUTPUT"
+            echo "ephemeral_keystore=false" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::KEYSTORE_BASE64 / STORE_PASSWORD / KEY_PASSWORD secrets not set; generating fallback upload keystore for CI release build."
+            echo "::warning::KEYSTORE_BASE64 / STORE_PASSWORD / KEY_PASSWORD secrets not set; generating fallback upload keystore. Configure these 3 repository secrets so OTA updates share the same signing certificate across releases."
             rm -f "$KEYSTORE_FILE"
             keytool -genkey -v -keystore "$KEYSTORE_FILE" \
               -storepass auriscut-ci -alias upload -keypass auriscut-ci \
@@ -138,6 +140,7 @@ jobs:
               -dname "CN=AurisCut Release,O=AurisCut,C=US"
             echo "store_password=auriscut-ci" >> "$GITHUB_OUTPUT"
             echo "key_password=auriscut-ci" >> "$GITHUB_OUTPUT"
+            echo "ephemeral_keystore=true" >> "$GITHUB_OUTPUT"
           fi
           echo "keystore_path=${KEYSTORE_FILE}" >> "$GITHUB_OUTPUT"
 

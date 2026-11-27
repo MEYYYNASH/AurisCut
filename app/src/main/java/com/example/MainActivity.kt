@@ -1,14 +1,17 @@
 package com.example
 
 import android.Manifest
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -39,6 +42,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +58,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
 import com.example.model.EditorBottomSheetType
+import com.example.ui.screens.AurisCutSplashOverlay
+import com.example.ui.screens.AurisSplashConfig
 import com.example.ui.screens.EditorWorkspaceScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OtaUpdateDialog
@@ -68,7 +74,13 @@ import com.example.viewmodel.MainTab
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        // Instant hand-off from Android 12+ system splash to Compose splash with zero flash
+        splashScreen.setOnExitAnimationListener { splashViewProvider ->
+            splashViewProvider.remove()
+        }
 
         // STEP 1: Configure App Check with launch intent before any UI or Firebase operations
         configureAppCheck(this, intent)
@@ -77,7 +89,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: AurisCutViewModel = viewModel()
             val preferences by viewModel.preferencesState.collectAsStateWithLifecycle()
+            val initialDataReady by viewModel.isInitialDataReady.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
+            var showSplash by rememberSaveable { mutableStateOf(true) }
             var appearanceMode by rememberSaveable {
                 mutableStateOf(if (preferences.isDarkTheme) "Dark" else "Light")
             }
@@ -86,20 +100,44 @@ class MainActivity : ComponentActivity() {
                 "Light" -> false
                 else -> true
             }
+            val barDark = if (showSplash) systemDark else effectiveDark
 
-            AurisCutTheme(darkTheme = effectiveDark) {
-                AurisCutRootApp(
-                    viewModel = viewModel,
-                    appearanceMode = appearanceMode,
-                    onAppearanceModeChange = { mode ->
-                        appearanceMode = mode
-                        when (mode) {
-                            "System" -> viewModel.setDarkTheme(systemDark)
-                            "Light" -> viewModel.setDarkTheme(false)
-                            "Dark" -> viewModel.setDarkTheme(true)
-                        }
-                    }
+            SideEffect {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(
+                        AndroidColor.TRANSPARENT,
+                        AndroidColor.TRANSPARENT
+                    ) { barDark },
+                    navigationBarStyle = SystemBarStyle.auto(
+                        AndroidColor.TRANSPARENT,
+                        AndroidColor.TRANSPARENT
+                    ) { barDark }
                 )
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                AurisCutTheme(darkTheme = effectiveDark) {
+                    AurisCutRootApp(
+                        viewModel = viewModel,
+                        appearanceMode = appearanceMode,
+                        suppressOtaModal = showSplash,
+                        onAppearanceModeChange = { mode ->
+                            appearanceMode = mode
+                            when (mode) {
+                                "System" -> viewModel.setDarkTheme(systemDark)
+                                "Light" -> viewModel.setDarkTheme(false)
+                                "Dark" -> viewModel.setDarkTheme(true)
+                            }
+                        }
+                    )
+                }
+
+                if (showSplash) {
+                    AurisCutSplashOverlay(
+                        isAppReady = AurisSplashConfig.APP_READY_OVERRIDE ?: initialDataReady,
+                        onSplashFinished = { showSplash = false }
+                    )
+                }
             }
         }
     }
@@ -125,6 +163,7 @@ private data class NavDestination(
 fun AurisCutRootApp(
     viewModel: AurisCutViewModel,
     appearanceMode: String = "Dark",
+    suppressOtaModal: Boolean = false,
     onAppearanceModeChange: (String) -> Unit = {}
 ) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
@@ -505,6 +544,12 @@ fun AurisCutRootApp(
                                     onInstallOtaApk = { manifest, apkFile ->
                                         viewModel.installOtaApk(manifest, apkFile)
                                     },
+                                    onSaveApkToDownloads = { manifest, apkFile ->
+                                        viewModel.saveVerifiedApkToDownloads(manifest, apkFile)
+                                    },
+                                    onUninstallCurrentApp = {
+                                        viewModel.uninstallCurrentAppForReinstall()
+                                    },
                                     onOpenUnknownSourcesSettings = {
                                         viewModel.openUnknownAppsSettings()
                                     },
@@ -521,7 +566,7 @@ fun AurisCutRootApp(
     }
 
     OtaUpdateDialog(
-        visible = otaDialogVisible,
+        visible = otaDialogVisible && !suppressOtaModal,
         state = otaUpdateState,
         installed = installedBuild,
         onStartDownload = { manifest -> viewModel.startOtaDownload(manifest) },
@@ -529,6 +574,8 @@ fun AurisCutRootApp(
         onResumeDownload = { viewModel.resumeOtaDownload() },
         onCancelDownload = { viewModel.cancelOtaDownload() },
         onInstallApk = { manifest, apkFile -> viewModel.installOtaApk(manifest, apkFile) },
+        onSaveApkToDownloads = { manifest, apkFile -> viewModel.saveVerifiedApkToDownloads(manifest, apkFile) },
+        onUninstallCurrentApp = { viewModel.uninstallCurrentAppForReinstall() },
         onOpenPermissionSettings = { viewModel.openUnknownAppsSettings() },
         onRetryCheck = { viewModel.checkForOtaUpdates(silent = false) },
         onDismiss = { viewModel.dismissOtaUpdateDialog() }

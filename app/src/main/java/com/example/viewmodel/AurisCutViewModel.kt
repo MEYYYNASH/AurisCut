@@ -140,6 +140,9 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     private val _exportState = MutableStateFlow(detectDeviceExportCapabilities())
     val exportState: StateFlow<ExportCapabilityState> = _exportState.asStateFlow()
 
+    private val _isInitialDataReady = MutableStateFlow(false)
+    val isInitialDataReady: StateFlow<Boolean> = _isInitialDataReady.asStateFlow()
+
     // Undo / Redo snapshot stacks
     private val undoStack = ArrayDeque<List<TimelineClip>>()
     private val redoStack = ArrayDeque<List<TimelineClip>>()
@@ -159,9 +162,10 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // Silently check for OTA updates once on startup when enabled
+        // Load preferences and signal initial app readiness; also silently check OTA updates when enabled
         viewModelScope.launch {
             val prefs = preferencesRepository.preferencesFlow.firstOrNull()
+            _isInitialDataReady.value = true
             if (prefs != null && prefs.autoCheckUpdates) {
                 checkForOtaUpdates(
                     owner = prefs.githubOwner,
@@ -1400,6 +1404,14 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
 
     fun installOtaApk(manifest: ReleaseManifest, apkFile: File) {
         updateManager.proceedToInstall(manifest, apkFile)
+    }
+
+    fun saveVerifiedApkToDownloads(manifest: ReleaseManifest, apkFile: File) {
+        updateManager.exportVerifiedApkToDownloads(manifest, apkFile)
+    }
+
+    fun uninstallCurrentAppForReinstall() {
+        updateManager.uninstallCurrentPackage()
     }
 
     fun openUnknownAppsSettings() {
