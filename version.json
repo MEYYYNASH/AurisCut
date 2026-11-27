@@ -2,15 +2,18 @@
   "versionName": "1.0.1",
   "versionCode": 2,
   "releaseDate": "2026-11-27",
-  "releaseTimestampMs": 1795814400000,
+  "releaseTimestampMs": 1795821784720,
   "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.1/AurisCut-v1.0.1.apk",
-  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "sha256": "7b28ce146e9aef459fd07eda230a5fd82b2f1b3173261884b5881fc9b41f1e02",
   "mandatory": false,
   "notes": [
-    "Added unified dark-first studio design system with amber accent and Inter typography.",
-    "Added quick-launch Tools directory and two-step Trash confirmation in Projects.",
-    "Fixed timeline track label overlap and bottom sheet top header clipping.",
-    "Improved Software Update diagnostics and release changelog viewer."
+    "refactor: update UI labels and increment version",
+    "chore: migrate project repository to MEYYYNASH/AurisCut",
+    "feat(update): implement OTA update manager and UI",
+    "feat(ai): integrate Firebase AI and App Check",
+    "feat(update): implement fallback update check and UI banner",
+    "feat: initialize project structure and base UI",
+    "Initial commit"
   ],
   "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.0.1"
 }
