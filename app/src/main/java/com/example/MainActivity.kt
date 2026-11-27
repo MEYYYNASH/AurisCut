@@ -9,38 +9,46 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesomeMosaic
-import androidx.compose.material.icons.filled.FolderSpecial
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.AutoAwesomeMosaic
-import androidx.compose.material.icons.outlined.FolderSpecial
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,10 +59,10 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OtaUpdateDialog
 import com.example.ui.screens.ProfileAndSettingsScreen
 import com.example.ui.screens.ProjectsScreen
-import com.example.ui.screens.TemplatePreviewDialog
-import com.example.ui.screens.TemplatesScreen
-import com.example.ui.theme.AurisCyanAccent
+import com.example.ui.screens.ToolsScreen
 import com.example.ui.theme.AurisCutTheme
+import com.example.ui.theme.AurisTheme
+import com.example.ui.theme.rememberReducedMotion
 import com.example.viewmodel.AurisCutViewModel
 import com.example.viewmodel.MainTab
 
@@ -69,9 +77,29 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: AurisCutViewModel = viewModel()
             val preferences by viewModel.preferencesState.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            var appearanceMode by rememberSaveable {
+                mutableStateOf(if (preferences.isDarkTheme) "Dark" else "Light")
+            }
+            val effectiveDark = when (appearanceMode) {
+                "System" -> systemDark
+                "Light" -> false
+                else -> true
+            }
 
-            AurisCutTheme(darkTheme = preferences.isDarkTheme) {
-                AurisCutRootApp(viewModel = viewModel)
+            AurisCutTheme(darkTheme = effectiveDark) {
+                AurisCutRootApp(
+                    viewModel = viewModel,
+                    appearanceMode = appearanceMode,
+                    onAppearanceModeChange = { mode ->
+                        appearanceMode = mode
+                        when (mode) {
+                            "System" -> viewModel.setDarkTheme(systemDark)
+                            "Light" -> viewModel.setDarkTheme(false)
+                            "Dark" -> viewModel.setDarkTheme(true)
+                        }
+                    }
+                )
             }
         }
     }
@@ -89,13 +117,16 @@ private data class NavDestination(
     val tab: MainTab,
     val labelEn: String,
     val labelKm: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
+    val icon: ImageVector,
     val testTag: String
 )
 
 @Composable
-fun AurisCutRootApp(viewModel: AurisCutViewModel) {
+fun AurisCutRootApp(
+    viewModel: AurisCutViewModel,
+    appearanceMode: String = "Dark",
+    onAppearanceModeChange: (String) -> Unit = {}
+) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val isEditorOpen by viewModel.isEditorOpen.collectAsStateWithLifecycle()
     val showAboutUpdateScreen by viewModel.showAboutUpdateScreen.collectAsStateWithLifecycle()
@@ -104,7 +135,6 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
     val preferences by viewModel.preferencesState.collectAsStateWithLifecycle()
     val otaUpdateState by viewModel.otaUpdateState.collectAsStateWithLifecycle()
     val otaDialogVisible by viewModel.otaDialogVisible.collectAsStateWithLifecycle()
-    val previewTemplate by viewModel.previewTemplate.collectAsStateWithLifecycle()
     val editorState by viewModel.editorState.collectAsStateWithLifecycle()
     val exportState by viewModel.exportState.collectAsStateWithLifecycle()
 
@@ -164,7 +194,6 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ ->
-        // Start studio voiceover recorder (gracefully falls back if denied or on headless audio)
         viewModel.startVoiceoverRecording()
     }
 
@@ -175,7 +204,6 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
             )
         } catch (_: Exception) {
-            // If headless test environment cannot open system picker, still create/open project seamlessly
             if (mode == MediaPickIntentMode.NEW_PROJECT || mode == MediaPickIntentMode.QUICK_TOOL_PROJECT) {
                 viewModel.createNewProjectFromMedia(
                     uris = emptyList(),
@@ -187,7 +215,6 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
         }
     }
 
-    // BackHandler for Editor Workspace, About/Update Subscreen, and non-Home tabs
     BackHandler(enabled = isEditorOpen || showAboutUpdateScreen || currentTab != MainTab.HOME) {
         when {
             isEditorOpen -> {
@@ -207,7 +234,7 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
     if (isEditorOpen) {
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
-            containerColor = MaterialTheme.colorScheme.background
+            containerColor = AurisTheme.colors.bg
         ) { innerPadding ->
             BoxWithConstraints(
                 modifier = Modifier
@@ -246,45 +273,66 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
         return
     }
 
-    val destinations = listOf(
-        NavDestination(MainTab.HOME, "Home", "ទំព័រដើម", Icons.Filled.Home, Icons.Outlined.Home, "nav_tab_home"),
-        NavDestination(MainTab.TEMPLATES, "Templates", "គំរូវីដេអូ", Icons.Filled.AutoAwesomeMosaic, Icons.Outlined.AutoAwesomeMosaic, "nav_tab_templates"),
-        NavDestination(MainTab.PROJECTS, "Projects", "គម្រោង", Icons.Filled.FolderSpecial, Icons.Outlined.FolderSpecial, "nav_tab_projects"),
-        NavDestination(MainTab.PROFILE, "Profile", "ការកំណត់", Icons.Filled.Person, Icons.Outlined.Person, "nav_tab_profile")
-    )
+    val destinations = remember {
+        listOf(
+            NavDestination(MainTab.HOME, "Home", "ទំព័រដើម", Icons.Outlined.Home, "nav_tab_home"),
+            NavDestination(MainTab.PROJECTS, "Projects", "គម្រោង", Icons.Outlined.Folder, "nav_tab_projects"),
+            NavDestination(MainTab.TEMPLATES, "Tools", "ឧបករណ៍", Icons.Outlined.Build, "nav_tab_templates"),
+            NavDestination(MainTab.PROFILE, "Settings", "ការកំណត់", Icons.Outlined.Settings, "nav_tab_profile")
+        )
+    }
+
+    val colors = AurisTheme.colors
+    val spacing = AurisTheme.spacing
+    val motion = AurisTheme.motion
+    val reducedMotion = rememberReducedMotion()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavigationRail = maxWidth >= 600.dp
 
         Scaffold(
+            containerColor = colors.bg,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (!useNavigationRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.testTag("bottom_navigation_bar")
-                    ) {
-                        destinations.forEach { dest ->
-                            val selected = currentTab == dest.tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { viewModel.selectTab(dest.tab) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.labelEn
-                                    )
-                                },
-                                label = {
-                                    Text(if (preferences.isKhmerLocale) dest.labelKm else dest.labelEn)
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = AurisCyanAccent,
-                                    selectedTextColor = AurisCyanAccent,
-                                    indicatorColor = AurisCyanAccent.copy(alpha = 0.16f)
-                                ),
-                                modifier = Modifier.testTag(dest.testTag)
-                            )
+                    Column {
+                        HorizontalDivider(thickness = 1.dp, color = colors.divider)
+                        NavigationBar(
+                            containerColor = colors.surface,
+                            tonalElevation = 0.dp,
+                            windowInsets = NavigationBarDefaults.windowInsets,
+                            modifier = Modifier.testTag("bottom_navigation_bar")
+                        ) {
+                            destinations.forEach { dest ->
+                                val selected = currentTab == dest.tab
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { viewModel.selectTab(dest.tab) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = dest.icon,
+                                            contentDescription = dest.labelEn,
+                                            modifier = Modifier.size(spacing.iconSize)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = if (preferences.isKhmerLocale) dest.labelKm else dest.labelEn,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = colors.onAmber,
+                                        selectedTextColor = colors.text,
+                                        indicatorColor = colors.amber,
+                                        unselectedIconColor = colors.muted,
+                                        unselectedTextColor = colors.muted
+                                    ),
+                                    modifier = Modifier.testTag(dest.testTag)
+                                )
+                            }
                         }
                     }
                 }
@@ -297,7 +345,7 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
             ) {
                 if (useNavigationRail) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = colors.surface,
                         modifier = Modifier.testTag("side_navigation_rail")
                     ) {
                         destinations.forEach { dest ->
@@ -307,129 +355,165 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
                                 onClick = { viewModel.selectTab(dest.tab) },
                                 icon = {
                                     Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.labelEn
+                                        imageVector = dest.icon,
+                                        contentDescription = dest.labelEn,
+                                        modifier = Modifier.size(spacing.iconSize)
                                     )
                                 },
                                 label = {
-                                    Text(if (preferences.isKhmerLocale) dest.labelKm else dest.labelEn)
+                                    Text(
+                                        text = if (preferences.isKhmerLocale) dest.labelKm else dest.labelEn,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
                                 },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = colors.onAmber,
+                                    selectedTextColor = colors.text,
+                                    indicatorColor = colors.amber,
+                                    unselectedIconColor = colors.muted,
+                                    unselectedTextColor = colors.muted
+                                ),
                                 modifier = Modifier.testTag(dest.testTag)
                             )
                         }
                     }
                 }
 
-                when (currentTab) {
-                    MainTab.HOME -> {
-                        HomeScreen(
-                            projects = activeProjects,
-                            isKhmer = preferences.isKhmerLocale,
-                            otaUpdateState = otaUpdateState,
-                            onUpdateBannerClick = {
-                                viewModel.showOtaUpdateDialog()
-                            },
-                            onNewProjectClick = {
-                                launchMultiMediaPicker(MediaPickIntentMode.NEW_PROJECT)
-                            },
-                            onQuickToolClick = { aspect, sheet ->
-                                pendingQuickToolAspect = aspect
-                                pendingQuickToolSheet = sheet
-                                viewModel.createNewProjectFromMedia(
-                                    uris = emptyList(),
-                                    initialTitle = "My video project",
-                                    aspectRatio = aspect,
-                                    initialBottomSheet = sheet
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    Crossfade(
+                        targetState = currentTab,
+                        animationSpec = tween(
+                            durationMillis = if (reducedMotion) 0 else motion.fastMs,
+                            easing = motion.easeOut
+                        ),
+                        label = "auris_tab_crossfade"
+                    ) { tab ->
+                        when (tab) {
+                            MainTab.HOME -> {
+                                HomeScreen(
+                                    projects = activeProjects,
+                                    isKhmer = preferences.isKhmerLocale,
+                                    otaUpdateState = otaUpdateState,
+                                    onUpdateBannerClick = {
+                                        viewModel.showOtaUpdateDialog()
+                                    },
+                                    onNewProjectClick = {
+                                        launchMultiMediaPicker(MediaPickIntentMode.NEW_PROJECT)
+                                    },
+                                    onQuickToolClick = { aspect, sheet ->
+                                        pendingQuickToolAspect = aspect
+                                        pendingQuickToolSheet = sheet
+                                        viewModel.createNewProjectFromMedia(
+                                            uris = emptyList(),
+                                            initialTitle = "My video project",
+                                            aspectRatio = aspect,
+                                            initialBottomSheet = sheet
+                                        )
+                                    },
+                                    onOpenProject = { project ->
+                                        viewModel.openSavedProject(project)
+                                    },
+                                    onRenameProject = { id, newTitle ->
+                                        viewModel.renameProject(id, newTitle)
+                                    },
+                                    onDuplicateProject = { id ->
+                                        viewModel.duplicateProject(id)
+                                    },
+                                    onDeleteProject = { id ->
+                                        viewModel.deleteProjectToTrash(id)
+                                    },
+                                    onSettingsClick = {
+                                        viewModel.selectTab(MainTab.PROFILE)
+                                    }
                                 )
-                            },
-                            onSeeAllTemplatesClick = {
-                                viewModel.selectTab(MainTab.TEMPLATES)
-                            },
-                            onTemplateClick = { template ->
-                                viewModel.openTemplatePreview(template)
-                            },
-                            onOpenProject = { project ->
-                                viewModel.openSavedProject(project)
-                            },
-                            onRenameProject = { id, newTitle ->
-                                viewModel.renameProject(id, newTitle)
-                            },
-                            onDuplicateProject = { id ->
-                                viewModel.duplicateProject(id)
-                            },
-                            onDeleteProject = { id ->
-                                viewModel.deleteProjectToTrash(id)
-                            },
-                            onSettingsClick = {
-                                viewModel.openAboutAndUpdatesScreen()
                             }
-                        )
-                    }
 
-                    MainTab.TEMPLATES -> {
-                        TemplatesScreen(
-                            isKhmer = preferences.isKhmerLocale,
-                            onSelectTemplate = { tpl -> viewModel.openTemplatePreview(tpl) },
-                            onUseTemplateNow = { tpl -> viewModel.createProjectFromTemplate(tpl) }
-                        )
-                    }
-
-                    MainTab.PROJECTS -> {
-                        ProjectsScreen(
-                            activeProjects = activeProjects,
-                            trashProjects = trashProjects,
-                            isKhmer = preferences.isKhmerLocale,
-                            onNewProjectClick = {
-                                launchMultiMediaPicker(MediaPickIntentMode.NEW_PROJECT)
-                            },
-                            onOpenProject = { project -> viewModel.openSavedProject(project) },
-                            onRenameProject = { id, title -> viewModel.renameProject(id, title) },
-                            onDuplicateProject = { id -> viewModel.duplicateProject(id) },
-                            onDeleteToTrash = { id -> viewModel.deleteProjectToTrash(id) },
-                            onRestoreFromTrash = { id -> viewModel.restoreProjectFromTrash(id) },
-                            onPermanentDelete = { id -> viewModel.permanentDeleteProject(id) }
-                        )
-                    }
-
-                    MainTab.PROFILE -> {
-                        ProfileAndSettingsScreen(
-                            preferences = preferences,
-                            installedBuild = installedBuild,
-                            otaUpdateState = otaUpdateState,
-                            showDedicatedAboutUpdateSubscreen = showAboutUpdateScreen,
-                            onOpenAboutSubscreen = { viewModel.openAboutAndUpdatesScreen() },
-                            onCloseAboutSubscreen = { viewModel.closeAboutAndUpdatesScreen() },
-                            onToggleDarkTheme = { viewModel.setDarkTheme(it) },
-                            onToggleKhmerLocale = { viewModel.setKhmerLocale(it) },
-                            onToggleAutoCheckUpdates = { viewModel.setAutoCheckUpdates(it) },
-                            onToggleAutosave = { viewModel.setAutosaveEnabled(it) },
-                            onToggleHardwareAccel = { viewModel.setHardwareAccelEnabled(it) },
-                            onSaveGitHubRepo = { owner, repo -> viewModel.saveGitHubRepoConfig(owner, repo) },
-                            onCheckForUpdates = { owner, repo, simulated ->
-                                viewModel.checkForOtaUpdates(owner, repo, silent = false, simulatedOverride = simulated)
-                            },
-                            onStartOtaDownload = { manifest ->
-                                viewModel.startOtaDownload(manifest)
-                            },
-                            onPauseOtaDownload = {
-                                viewModel.pauseOtaDownload()
-                            },
-                            onResumeOtaDownload = {
-                                viewModel.resumeOtaDownload()
-                            },
-                            onCancelOtaDownload = {
-                                viewModel.cancelOtaDownload()
-                            },
-                            onInstallOtaApk = { manifest, apkFile ->
-                                viewModel.installOtaApk(manifest, apkFile)
-                            },
-                            onOpenUnknownSourcesSettings = {
-                                viewModel.openUnknownAppsSettings()
-                            },
-                            onDismissUpdateState = {
-                                viewModel.resetOtaUpdateState()
+                            MainTab.TEMPLATES -> {
+                                ToolsScreen(
+                                    isKhmer = preferences.isKhmerLocale,
+                                    onLaunchTool = { aspect, sheet ->
+                                        pendingQuickToolAspect = aspect
+                                        pendingQuickToolSheet = sheet
+                                        viewModel.createNewProjectFromMedia(
+                                            uris = emptyList(),
+                                            initialTitle = "My video project",
+                                            aspectRatio = aspect,
+                                            initialBottomSheet = sheet
+                                        )
+                                    },
+                                    onImportMediaClick = {
+                                        launchMultiMediaPicker(MediaPickIntentMode.NEW_PROJECT)
+                                    }
+                                )
                             }
-                        )
+
+                            MainTab.PROJECTS -> {
+                                ProjectsScreen(
+                                    activeProjects = activeProjects,
+                                    trashProjects = trashProjects,
+                                    isKhmer = preferences.isKhmerLocale,
+                                    onNewProjectClick = {
+                                        launchMultiMediaPicker(MediaPickIntentMode.NEW_PROJECT)
+                                    },
+                                    onOpenProject = { project -> viewModel.openSavedProject(project) },
+                                    onRenameProject = { id, title -> viewModel.renameProject(id, title) },
+                                    onDuplicateProject = { id -> viewModel.duplicateProject(id) },
+                                    onDeleteToTrash = { id -> viewModel.deleteProjectToTrash(id) },
+                                    onRestoreFromTrash = { id -> viewModel.restoreProjectFromTrash(id) },
+                                    onPermanentDelete = { id -> viewModel.permanentDeleteProject(id) }
+                                )
+                            }
+
+                            MainTab.PROFILE -> {
+                                ProfileAndSettingsScreen(
+                                    preferences = preferences,
+                                    installedBuild = installedBuild,
+                                    otaUpdateState = otaUpdateState,
+                                    showDedicatedAboutUpdateSubscreen = showAboutUpdateScreen,
+                                    appearanceMode = appearanceMode,
+                                    activeProjectCount = activeProjects.size,
+                                    exportState = exportState,
+                                    onUpdateExportSettings = { transform -> viewModel.updateExportSettings(transform) },
+                                    onOpenAboutSubscreen = { viewModel.openAboutAndUpdatesScreen() },
+                                    onCloseAboutSubscreen = { viewModel.closeAboutAndUpdatesScreen() },
+                                    onAppearanceModeChange = onAppearanceModeChange,
+                                    onToggleDarkTheme = { dark ->
+                                        onAppearanceModeChange(if (dark) "Dark" else "Light")
+                                    },
+                                    onToggleKhmerLocale = { viewModel.setKhmerLocale(it) },
+                                    onToggleAutoCheckUpdates = { viewModel.setAutoCheckUpdates(it) },
+                                    onToggleAutosave = { viewModel.setAutosaveEnabled(it) },
+                                    onToggleHardwareAccel = { viewModel.setHardwareAccelEnabled(it) },
+                                    onSaveGitHubRepo = { owner, repo -> viewModel.saveGitHubRepoConfig(owner, repo) },
+                                    onCheckForUpdates = { owner, repo, simulated ->
+                                        viewModel.checkForOtaUpdates(owner, repo, silent = false, simulatedOverride = simulated)
+                                    },
+                                    onStartOtaDownload = { manifest ->
+                                        viewModel.startOtaDownload(manifest)
+                                    },
+                                    onPauseOtaDownload = {
+                                        viewModel.pauseOtaDownload()
+                                    },
+                                    onResumeOtaDownload = {
+                                        viewModel.resumeOtaDownload()
+                                    },
+                                    onCancelOtaDownload = {
+                                        viewModel.cancelOtaDownload()
+                                    },
+                                    onInstallOtaApk = { manifest, apkFile ->
+                                        viewModel.installOtaApk(manifest, apkFile)
+                                    },
+                                    onOpenUnknownSourcesSettings = {
+                                        viewModel.openUnknownAppsSettings()
+                                    },
+                                    onDismissUpdateState = {
+                                        viewModel.resetOtaUpdateState()
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -449,13 +533,4 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
         onRetryCheck = { viewModel.checkForOtaUpdates(silent = false) },
         onDismiss = { viewModel.dismissOtaUpdateDialog() }
     )
-
-    if (previewTemplate != null) {
-        TemplatePreviewDialog(
-            template = previewTemplate!!,
-            isKhmer = preferences.isKhmerLocale,
-            onDismiss = { viewModel.openTemplatePreview(null) },
-            onUseTemplate = { tpl -> viewModel.createProjectFromTemplate(tpl) }
-        )
-    }
 }

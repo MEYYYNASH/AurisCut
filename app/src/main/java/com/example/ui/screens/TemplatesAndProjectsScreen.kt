@@ -1,10 +1,9 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,31 +15,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,290 +46,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.ProjectEntity
-import com.example.model.AurisCutCatalog
-import com.example.model.VideoTemplateItem
-import com.example.ui.theme.AurisCyanAccent
-import com.example.ui.theme.AurisGoldAccent
+import com.example.ui.theme.AurisTheme
+import com.example.ui.theme.aurisPressScale
 
-@Composable
-fun TemplatesScreen(
-    isKhmer: Boolean,
-    onSelectTemplate: (VideoTemplateItem) -> Unit,
-    onUseTemplateNow: (VideoTemplateItem) -> Unit
-) {
-    val categories = listOf(
-        "All",
-        "Trending",
-        "Cinematic",
-        "Water Festival",
-        "Khmer New Year",
-        "Pchum Ben",
-        "Khmer Wedding"
-    )
-    var selectedCategory by remember { mutableStateOf("All") }
-    var searchQuery by remember { mutableStateOf("") }
-
-    val filteredTemplates = remember(selectedCategory, searchQuery) {
-        AurisCutCatalog.templates.filter { tpl ->
-            val matchesCat = selectedCategory == "All" || tpl.category.equals(selectedCategory, ignoreCase = true)
-            val matchesQuery = searchQuery.isBlank() ||
-                tpl.titleEn.contains(searchQuery, ignoreCase = true) ||
-                tpl.titleKm.contains(searchQuery, ignoreCase = true) ||
-                tpl.category.contains(searchQuery, ignoreCase = true)
-            matchesCat && matchesQuery
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 20.dp)
-            .testTag("templates_screen")
-    ) {
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = if (isKhmer) "គំរូវីដេអូ និងពិធីបុណ្យខ្មែរ • Templates" else "Creative & Khmer Templates",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = if (isKhmer) {
-                "ជ្រើសរើសគំរូវីដេអូដែលមានស្រាប់ ជាមួយចង្វាក់ភ្លេង និងអក្សរខ្មែរ Unicode។"
-            } else {
-                "Beat-synced templates for Trending Reels, Cinematic Angkor, Khmer New Year, Pchum Ben & Water Festival."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = { Text("Search Trending, Cinematic, Khmer New Year...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("template_search_input")
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 4.dp)
-        ) {
-            items(categories) { category ->
-                FilterChip(
-                    selected = selectedCategory == category,
-                    onClick = { selectedCategory = category },
-                    label = { Text(category) },
-                    modifier = Modifier.testTag("template_filter_$category")
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 165.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(bottom = 24.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(filteredTemplates, key = { it.id }) { tpl ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { onSelectTemplate(tpl) }
-                        .testTag("grid_template_${tpl.id}"),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(130.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = tpl.drawableResId),
-                                contentDescription = tpl.titleEn,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                            Surface(
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(8.dp),
-                                color = Color(0xCC0A0C10),
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    text = tpl.category,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AurisCyanAccent,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(8.dp),
-                                color = Color(0xCC0A0C10),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = "${tpl.aspectRatio} • ${tpl.durationLabel}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = tpl.titleEn,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = tpl.titleKm,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AurisGoldAccent
-                            )
-                            Button(
-                                onClick = { onUseTemplateNow(tpl) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(38.dp)
-                                    .testTag("use_template_btn_${tpl.id}"),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = AurisCyanAccent,
-                                    contentColor = Color(0xFF041318)
-                                ),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Use Template", style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun TemplatePreviewDialog(
-    template: VideoTemplateItem,
-    isKhmer: Boolean,
-    onDismiss: () -> Unit,
-    onUseTemplate: (VideoTemplateItem) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text(
-                    text = template.titleEn,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = template.titleKm,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AurisGoldAccent
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Image(
-                    painter = painterResource(id = template.drawableResId),
-                    contentDescription = template.titleEn,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(175.dp)
-                        .clip(RoundedCornerShape(14.dp)),
-                    contentScale = ContentScale.Crop
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Category: ${template.category}", style = MaterialTheme.typography.bodySmall)
-                    Text("Aspect: ${template.aspectRatio}", style = MaterialTheme.typography.bodySmall)
-                    Text("${template.bpm} BPM", style = MaterialTheme.typography.bodySmall)
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text(
-                            text = "Included Track Setup:",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AurisCyanAccent
-                        )
-                        Text(
-                            text = "• ${template.clipCount} Beat-synced scenes (${template.durationLabel})\n" +
-                                "• Pre-graded '${template.filterPreset}' LUT filter\n" +
-                                "• Typography: ${template.defaultFontName}\n" +
-                                "• Title Overlay: \"${template.defaultTextOverlay}\"",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onUseTemplate(template) },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AurisCyanAccent,
-                    contentColor = Color(0xFF041318)
-                ),
-                modifier = Modifier.testTag("dialog_use_template_button")
-            ) {
-                Text(if (isKhmer) "ប្រើគំរូនេះ • Edit Template" else "Open in Editor")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
-            }
-        }
-    )
-}
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProjectsScreen(
     activeProjects: List<ProjectEntity>,
@@ -345,184 +67,288 @@ fun ProjectsScreen(
     onRestoreFromTrash: (Long) -> Unit,
     onPermanentDelete: (Long) -> Unit
 ) {
-    var showTrashTab by remember { mutableStateOf(false) }
-    var projectToRename by remember { mutableStateOf<ProjectEntity?>(null) }
-    var renameInput by remember { mutableStateOf("") }
+    val colors = AurisTheme.colors
+    val spacing = AurisTheme.spacing
+    val radius = AurisTheme.radius
 
-    Column(
+    var showTrashTab by remember { mutableStateOf(false) }
+    var selectedDetailProject by remember { mutableStateOf<ProjectEntity?>(null) }
+    var confirmPermanentDeleteId by remember { mutableStateOf<Long?>(null) }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 20.dp)
+            .background(colors.bg)
             .testTag("projects_screen")
     ) {
-        Spacer(modifier = Modifier.height(14.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        val columns = if (maxWidth >= 600.dp) 3 else 2
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = spacing.screenPadding)
         ) {
-            Column {
-                Text(
-                    text = if (isKhmer) "គម្រោងរបស់ខ្ញុំ • Projects" else "My Projects",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Local offline project storage with crash recovery & autosave",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Button(
-                onClick = onNewProjectClick,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AurisCyanAccent,
-                    contentColor = Color(0xFF041318)
-                ),
-                modifier = Modifier.testTag("projects_tab_new_button")
+            Spacer(modifier = Modifier.height(spacing.md))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("New")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                ) {
+                    Text(
+                        text = if (isKhmer) "គម្រោង • Projects" else "Projects",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.text,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(
+                        color = colors.surface,
+                        shape = RoundedCornerShape(radius.pill),
+                        border = BorderStroke(1.dp, colors.divider)
+                    ) {
+                        Text(
+                            text = "${activeProjects.size}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.amber,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                val newBtnInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Button(
+                    onClick = onNewProjectClick,
+                    interactionSource = newBtnInteraction,
+                    shape = RoundedCornerShape(radius.button),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.invertedBg,
+                        contentColor = colors.invertedText
+                    ),
+                    modifier = Modifier
+                        .height(spacing.minTouchTarget)
+                        .aurisPressScale(newBtnInteraction)
+                        .testTag("projects_tab_new_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("New", fontWeight = FontWeight.Bold)
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(spacing.sm))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilterChip(
-                selected = !showTrashTab,
-                onClick = { showTrashTab = false },
-                label = { Text("Active Drafts (${activeProjects.size})") },
-                modifier = Modifier.testTag("projects_active_chip")
-            )
-            FilterChip(
-                selected = showTrashTab,
-                onClick = { showTrashTab = true },
-                label = { Text("Trash / Recovery (${trashProjects.size})") },
-                modifier = Modifier.testTag("projects_trash_chip")
-            )
-        }
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                FilterChip(
+                    selected = !showTrashTab,
+                    onClick = { showTrashTab = false },
+                    label = { Text("Active (${activeProjects.size})") },
+                    shape = RoundedCornerShape(radius.chip),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = colors.amber,
+                        selectedLabelColor = colors.onAmber,
+                        containerColor = colors.surface,
+                        labelColor = colors.muted
+                    ),
+                    modifier = Modifier
+                        .height(40.dp)
+                        .testTag("projects_active_chip")
+                )
+                FilterChip(
+                    selected = showTrashTab,
+                    onClick = { showTrashTab = true },
+                    label = { Text("Trash (${trashProjects.size})") },
+                    shape = RoundedCornerShape(radius.chip),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = colors.amber,
+                        selectedLabelColor = colors.onAmber,
+                        containerColor = colors.surface,
+                        labelColor = colors.muted
+                    ),
+                    modifier = Modifier
+                        .height(40.dp)
+                        .testTag("projects_trash_chip")
+                )
+            }
 
-        Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(spacing.md))
 
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 28.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
             if (!showTrashTab) {
                 if (activeProjects.isEmpty()) {
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(radius.card),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.divider)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(spacing.xs)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "No Active Projects",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Create a new project or load a template to start editing.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = "No projects yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.text,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Tap New above to start editing your first video project.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.muted
+                            )
                         }
                     }
                 } else {
-                    items(activeProjects, key = { it.id }) { project ->
-                        RecentProjectRowCard(
-                            project = project,
-                            onClick = { onOpenProject(project) },
-                            onRenameClick = {
-                                projectToRename = project
-                                renameInput = project.title
-                            },
-                            onDuplicateClick = { onDuplicateProject(project.id) },
-                            onDeleteClick = { onDeleteToTrash(project.id) }
-                        )
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                        contentPadding = PaddingValues(bottom = spacing.sectionGap),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(activeProjects, key = { it.id }) { project ->
+                            ProjectGridCard(
+                                project = project,
+                                onClick = { onOpenProject(project) },
+                                onMoreClick = { selectedDetailProject = project }
+                            )
+                        }
                     }
                 }
             } else {
                 if (trashProjects.isEmpty()) {
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(radius.card),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.divider)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(spacing.xs)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = "Trash is Empty",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = "Deleted projects can be restored from here before permanent removal.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = "Trash is empty",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.text,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Deleted drafts stay here until you restore or permanently remove them.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.muted
+                            )
                         }
                     }
                 } else {
-                    items(trashProjects, key = { it.id }) { trashed ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                        contentPadding = PaddingValues(bottom = spacing.sectionGap),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(trashProjects, key = { it.id }) { trashed ->
+                            val awaitingConfirm = confirmPermanentDeleteId == trashed.id
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(radius.cardCompact),
+                                color = colors.surface,
+                                border = BorderStroke(1.dp, colors.divider)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = trashed.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = "Deleted • ${trashed.aspectRatio}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Row {
-                                    IconButton(
-                                        onClick = { onRestoreFromTrash(trashed.id) },
-                                        modifier = Modifier.testTag("restore_project_${trashed.id}")
+                                Column(
+                                    modifier = Modifier.padding(spacing.md),
+                                    verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            Icons.Default.RestoreFromTrash,
-                                            contentDescription = "Restore Project",
-                                            tint = AurisCyanAccent
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = trashed.title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = colors.text,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = "${trashed.aspectRatio} • ${formatDurationLabel(trashed.durationMs)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.muted
+                                            )
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            IconButton(
+                                                onClick = { onRestoreFromTrash(trashed.id) },
+                                                modifier = Modifier
+                                                    .size(spacing.minTouchTarget)
+                                                    .testTag("restore_project_${trashed.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.RestoreFromTrash,
+                                                    contentDescription = "Restore Project",
+                                                    tint = colors.amber,
+                                                    modifier = Modifier.size(spacing.iconSize)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    confirmPermanentDeleteId = if (awaitingConfirm) null else trashed.id
+                                                },
+                                                modifier = Modifier
+                                                    .size(spacing.minTouchTarget)
+                                                    .testTag("perm_delete_project_${trashed.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.DeleteForever,
+                                                    contentDescription = "Delete Forever",
+                                                    tint = colors.danger,
+                                                    modifier = Modifier.size(spacing.iconSize)
+                                                )
+                                            }
+                                        }
                                     }
-                                    IconButton(
-                                        onClick = { onPermanentDelete(trashed.id) },
-                                        modifier = Modifier.testTag("perm_delete_project_${trashed.id}")
-                                    ) {
-                                        Icon(
-                                            Icons.Default.DeleteForever,
-                                            contentDescription = "Delete Forever",
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
+
+                                    if (awaitingConfirm) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = { confirmPermanentDeleteId = null },
+                                                shape = RoundedCornerShape(radius.button),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(spacing.minTouchTarget)
+                                            ) {
+                                                Text("Cancel", color = colors.text)
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    onPermanentDelete(trashed.id)
+                                                    confirmPermanentDeleteId = null
+                                                },
+                                                shape = RoundedCornerShape(radius.button),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = colors.danger,
+                                                    contentColor = colors.onDanger
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(spacing.minTouchTarget)
+                                            ) {
+                                                Text("Delete Forever", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -533,34 +359,210 @@ fun ProjectsScreen(
         }
     }
 
-    if (projectToRename != null) {
-        val target = projectToRename!!
-        AlertDialog(
-            onDismissRequest = { projectToRename = null },
-            title = { Text("Rename Project") },
-            text = {
-                OutlinedTextField(
-                    value = renameInput,
-                    onValueChange = { renameInput = it },
-                    label = { Text("Project Name") },
-                    singleLine = true
-                )
+    selectedDetailProject?.let { target ->
+        ProjectDetailBottomSheet(
+            project = target,
+            onDismiss = { selectedDetailProject = null },
+            onOpenInEditor = {
+                selectedDetailProject = null
+                onOpenProject(target)
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onRenameProject(target.id, renameInput)
-                        projectToRename = null
-                    }
-                ) {
-                    Text("Save")
-                }
+            onSaveTitle = { newTitle ->
+                onRenameProject(target.id, newTitle)
+                selectedDetailProject = target.copy(title = newTitle.trim().ifEmpty { target.title })
             },
-            dismissButton = {
-                TextButton(onClick = { projectToRename = null }) {
-                    Text("Cancel")
-                }
+            onDuplicate = {
+                onDuplicateProject(target.id)
+                selectedDetailProject = null
+            },
+            onConfirmDelete = {
+                onDeleteToTrash(target.id)
+                selectedDetailProject = null
             }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProjectDetailBottomSheet(
+    project: ProjectEntity,
+    onDismiss: () -> Unit,
+    onOpenInEditor: () -> Unit,
+    onSaveTitle: (String) -> Unit,
+    onDuplicate: () -> Unit,
+    onConfirmDelete: () -> Unit
+) {
+    val colors = AurisTheme.colors
+    val spacing = AurisTheme.spacing
+    val radius = AurisTheme.radius
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var titleText by remember(project.id) { mutableStateOf(project.title) }
+    var deleteConfirmStep by remember(project.id) { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.surface,
+        contentColor = colors.text,
+        shape = RoundedCornerShape(topStart = radius.sheet, topEnd = radius.sheet)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.screenPadding)
+                .padding(bottom = spacing.sectionGap)
+                .testTag("project_detail_sheet"),
+            verticalArrangement = Arrangement.spacedBy(spacing.md)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = colors.amberSoft,
+                    shape = RoundedCornerShape(radius.chip)
+                ) {
+                    Text(
+                        text = project.status,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.amber,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+                Text(
+                    text = "${project.aspectRatio} • ${formatDurationLabel(project.durationMs)} • ${formatRelativeDate(project.lastModifiedMs)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted
+                )
+            }
+
+            OutlinedTextField(
+                value = titleText,
+                onValueChange = { titleText = it },
+                label = { Text("Project title") },
+                singleLine = true,
+                shape = RoundedCornerShape(radius.button),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("project_detail_title_input")
+            )
+
+            if (titleText.trim() != project.title && titleText.isNotBlank()) {
+                Button(
+                    onClick = { onSaveTitle(titleText.trim()) },
+                    shape = RoundedCornerShape(radius.button),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.amber,
+                        contentColor = colors.onAmber
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(spacing.minTouchTarget)
+                        .testTag("project_detail_save_title_button")
+                ) {
+                    Text("Save Title", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Button(
+                onClick = {
+                    if (titleText.trim().isNotBlank() && titleText.trim() != project.title) {
+                        onSaveTitle(titleText.trim())
+                    }
+                    onOpenInEditor()
+                },
+                shape = RoundedCornerShape(radius.button),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.invertedBg,
+                    contentColor = colors.invertedText
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("project_detail_open_editor_button")
+            ) {
+                Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Open in Editor", fontWeight = FontWeight.Bold)
+            }
+
+            OutlinedButton(
+                onClick = onDuplicate,
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(spacing.minTouchTarget)
+                    .testTag("project_detail_duplicate_button")
+            ) {
+                Text("Duplicate", color = colors.text, fontWeight = FontWeight.SemiBold)
+            }
+
+            if (!deleteConfirmStep) {
+                OutlinedButton(
+                    onClick = { deleteConfirmStep = true },
+                    shape = RoundedCornerShape(radius.button),
+                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(spacing.minTouchTarget)
+                        .testTag("project_detail_delete_step1")
+                ) {
+                    Text("Delete", color = colors.danger, fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                Surface(
+                    color = colors.dangerSoft,
+                    shape = RoundedCornerShape(radius.cardCompact),
+                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                    ) {
+                        Text(
+                            text = "Move \"${project.title}\" to Trash?",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.text,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                        ) {
+                            OutlinedButton(
+                                onClick = { deleteConfirmStep = false },
+                                shape = RoundedCornerShape(radius.button),
+                                border = BorderStroke(1.dp, colors.divider),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(spacing.minTouchTarget)
+                            ) {
+                                Text("Cancel", color = colors.text)
+                            }
+                            Button(
+                                onClick = onConfirmDelete,
+                                shape = RoundedCornerShape(radius.button),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.danger,
+                                    contentColor = colors.onDanger
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(spacing.minTouchTarget)
+                                    .testTag("project_detail_delete_confirm")
+                            ) {
+                                Text("Confirm Delete", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

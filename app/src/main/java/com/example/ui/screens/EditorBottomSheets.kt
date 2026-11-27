@@ -1,20 +1,22 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,33 +27,32 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Flip
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RotateRight
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.UnfoldLess
-import androidx.compose.material.icons.filled.UnfoldMore
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Flip
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.RotateRight
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.UnfoldLess
+import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,16 +61,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,19 +95,52 @@ import androidx.core.content.FileProvider
 import com.example.model.AurisCutCatalog
 import com.example.model.EditorBottomSheetType
 import com.example.model.KeyframeInterpolation
-import com.example.ui.theme.AurisCharcoal
-import com.example.ui.theme.AurisCyanAccent
-import com.example.ui.theme.AurisElevatedSurface
-import com.example.ui.theme.AurisEmeraldSuccess
-import com.example.ui.theme.AurisGoldAccent
-import com.example.ui.theme.AurisRoseDanger
-import com.example.ui.theme.AurisSlateSurface
+import com.example.ui.theme.AurisTheme
+import com.example.ui.theme.aurisPressScale
 import com.example.viewmodel.AurisCutViewModel
 import com.example.viewmodel.EditorWorkspaceState
 import com.example.viewmodel.ExportCapabilityState
 import java.io.File
 import java.util.Locale
 import kotlin.math.sin
+
+@Composable
+private fun sheetSliderColors() = SliderDefaults.colors(
+    thumbColor = AurisTheme.colors.amber,
+    activeTrackColor = AurisTheme.colors.amber,
+    inactiveTrackColor = AurisTheme.colors.surface2
+)
+
+@Composable
+private fun sheetChipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = AurisTheme.colors.amberSoft,
+    selectedLabelColor = AurisTheme.colors.amber,
+    selectedLeadingIconColor = AurisTheme.colors.amber,
+    containerColor = AurisTheme.colors.surface2,
+    labelColor = AurisTheme.colors.text,
+    iconColor = AurisTheme.colors.muted
+)
+
+@Composable
+private fun sheetChipBorder(selected: Boolean) = FilterChipDefaults.filterChipBorder(
+    enabled = true,
+    selected = selected,
+    borderColor = AurisTheme.colors.divider,
+    selectedBorderColor = AurisTheme.colors.amber,
+    borderWidth = 1.dp,
+    selectedBorderWidth = 1.dp
+)
+
+@Composable
+private fun sheetTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = AurisTheme.colors.amber,
+    unfocusedBorderColor = AurisTheme.colors.divider,
+    focusedLabelColor = AurisTheme.colors.amber,
+    unfocusedLabelColor = AurisTheme.colors.muted,
+    focusedTextColor = AurisTheme.colors.text,
+    unfocusedTextColor = AurisTheme.colors.text,
+    cursorColor = AurisTheme.colors.amber
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,29 +154,41 @@ fun EditorToolBottomSheetHost(
     onRequestVoicePermissionAndRecord: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
+    val spacing = AurisTheme.spacing
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = state.isBottomSheetExpanded)
+    val contentScrollState = rememberScrollState()
+
+    LaunchedEffect(state.activeBottomSheet) {
+        contentScrollState.scrollTo(0)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = AurisCharcoal,
-        contentColor = Color.White,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        containerColor = colors.surface,
+        contentColor = colors.text,
+        shape = RoundedCornerShape(topStart = radius.sheet, topEnd = radius.sheet),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.divider) }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(
                     min = 280.dp,
-                    max = if (state.isBottomSheetExpanded) 640.dp else 440.dp
+                    max = if (state.isBottomSheetExpanded) 680.dp else 540.dp
                 )
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 20.dp)
+                .navigationBarsPadding()
+                .padding(horizontal = spacing.screenPadding)
+                .padding(bottom = spacing.md)
                 .testTag("editor_active_bottom_sheet")
         ) {
-            // Sheet Header with Title, Compact/Expand toggle, Undo/Redo, and Close/Apply button
+            // Sheet Header with Title, Expand/Collapse toggle, and Apply/Close button
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -151,46 +201,52 @@ fun EditorToolBottomSheetHost(
                         },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = colors.text
                     )
                     Text(
                         text = "Selected: ${state.selectedClip?.title ?: "Master Timeline"}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = AurisCyanAccent
+                        color = colors.amber
                     )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { viewModel.toggleBottomSheetExpanded() }) {
+                    IconButton(
+                        onClick = { viewModel.toggleBottomSheetExpanded() },
+                        modifier = Modifier.size(spacing.minTouchTarget)
+                    ) {
                         Icon(
-                            imageVector = if (state.isBottomSheetExpanded) Icons.Default.UnfoldLess else Icons.Default.UnfoldMore,
+                            imageVector = if (state.isBottomSheetExpanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
                             contentDescription = "Toggle Compact/Expanded Sheet",
-                            tint = Color.LightGray
+                            tint = colors.muted,
+                            modifier = Modifier.size(spacing.iconSize)
                         )
                     }
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.testTag("bottom_sheet_apply_close_button")
+                        modifier = Modifier
+                            .size(spacing.minTouchTarget)
+                            .testTag("bottom_sheet_apply_close_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Check,
+                            imageVector = Icons.Outlined.Check,
                             contentDescription = "Apply and Close",
-                            tint = AurisCyanAccent
+                            tint = colors.amber,
+                            modifier = Modifier.size(spacing.iconSize)
                         )
                     }
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = Color.White.copy(alpha = 0.1f)
-            )
+            HorizontalDivider(color = colors.divider)
 
-            Box(
+            // Generous top & bottom scroll padding prevents first-label clipping under the divider
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .weight(1f, fill = false)
+                    .verticalScroll(contentScrollState)
+                    .padding(top = 14.dp, bottom = 12.dp)
             ) {
                 when (state.activeBottomSheet) {
                     EditorBottomSheetType.EDIT -> ClipEditToolSheet(state, viewModel, onRequestReplaceMedia)
@@ -224,9 +280,12 @@ private fun ClipEditToolSheet(
     viewModel: AurisCutViewModel,
     onRequestReplaceMedia: () -> Unit
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     val clip = state.selectedClip
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Cutting & Clip Arrangement", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+        Text("Cutting & Clip Arrangement", style = MaterialTheme.typography.labelLarge, color = colors.amber)
 
         Row(
             modifier = Modifier
@@ -234,66 +293,108 @@ private fun ClipEditToolSheet(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(onClick = { viewModel.splitSelectedClipAtPlayhead() }) {
-                Icon(Icons.Default.ContentCut, contentDescription = null, modifier = Modifier.size(16.dp))
+            OutlinedButton(
+                onClick = { viewModel.splitSelectedClipAtPlayhead() },
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+            ) {
+                Icon(Icons.Outlined.ContentCut, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Split")
             }
-            OutlinedButton(onClick = { viewModel.duplicateSelectedClip() }) {
-                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+            OutlinedButton(
+                onClick = { viewModel.duplicateSelectedClip() },
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+            ) {
+                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Duplicate")
             }
-            OutlinedButton(onClick = { viewModel.copySelectedClipToClipboard() }) {
+            OutlinedButton(
+                onClick = { viewModel.copySelectedClipToClipboard() },
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+            ) {
                 Text("Copy")
             }
-            OutlinedButton(onClick = { viewModel.pasteClipAtPlayhead() }) {
-                Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+            OutlinedButton(
+                onClick = { viewModel.pasteClipAtPlayhead() },
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+            ) {
+                Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Paste")
             }
-            OutlinedButton(onClick = onRequestReplaceMedia) {
+            OutlinedButton(
+                onClick = onRequestReplaceMedia,
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+            ) {
                 Text("Replace")
             }
-            OutlinedButton(onClick = { viewModel.addFreezeFrameAtPlayhead() }) {
+            OutlinedButton(
+                onClick = { viewModel.addFreezeFrameAtPlayhead() },
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+            ) {
                 Text("Freeze Frame")
             }
-            OutlinedButton(onClick = { viewModel.deleteSelectedClip(ripple = true) }) {
-                Icon(Icons.Default.Delete, contentDescription = null, tint = AurisRoseDanger, modifier = Modifier.size(16.dp))
+            OutlinedButton(
+                onClick = { viewModel.deleteSelectedClip(ripple = true) },
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger)
+            ) {
+                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = colors.danger, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Ripple Delete", color = AurisRoseDanger)
+                Text("Ripple Delete", color = colors.danger)
             }
         }
 
         if (clip != null) {
-            // Trim Duration & Start Position Sliders
             Text(
                 text = "Clip Duration: ${String.format(Locale.US, "%.1fs", clip.durationMs / 1000f)} • Start: ${clip.startTimeMs}ms",
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted
             )
             Slider(
                 value = clip.durationMs.toFloat(),
                 onValueChange = { viewModel.trimSelectedClip(it.toLong()) },
-                valueRange = 1000f..25000f
+                valueRange = 1000f..25000f,
+                colors = sheetSliderColors()
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { viewModel.nudgeSelectedClipPosition(-500L) },
+                    shape = RoundedCornerShape(radius.button),
+                    border = BorderStroke(1.dp, colors.divider),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("◀ Nudge -0.5s")
                 }
                 OutlinedButton(
                     onClick = { viewModel.nudgeSelectedClipPosition(500L) },
+                    shape = RoundedCornerShape(radius.button),
+                    border = BorderStroke(1.dp, colors.divider),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Nudge +0.5s ▶")
                 }
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-            Text("Transform, Opacity & Stabilization", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+            HorizontalDivider(color = colors.divider)
+            Text("Transform, Opacity & Stabilization", style = MaterialTheme.typography.labelLarge, color = colors.amber)
 
             Row(
                 modifier = Modifier
@@ -309,7 +410,9 @@ private fun ClipEditToolSheet(
                         }
                     },
                     label = { Text("Rotate (${clip.rotationDegrees.toInt()}°)") },
-                    leadingIcon = { Icon(Icons.Default.RotateRight, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    leadingIcon = { Icon(Icons.Outlined.RotateRight, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(clip.rotationDegrees != 0f)
                 )
                 FilterChip(
                     selected = clip.flipHorizontal,
@@ -319,7 +422,9 @@ private fun ClipEditToolSheet(
                         }
                     },
                     label = { Text("Flip H") },
-                    leadingIcon = { Icon(Icons.Default.Flip, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    leadingIcon = { Icon(Icons.Outlined.Flip, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(clip.flipHorizontal)
                 )
                 FilterChip(
                     selected = clip.flipVertical,
@@ -328,7 +433,9 @@ private fun ClipEditToolSheet(
                             it.copy(flipVertical = !it.flipVertical)
                         }
                     },
-                    label = { Text("Flip V") }
+                    label = { Text("Flip V") },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(clip.flipVertical)
                 )
                 FilterChip(
                     selected = clip.isReversed,
@@ -337,7 +444,9 @@ private fun ClipEditToolSheet(
                             it.copy(isReversed = !it.isReversed)
                         }
                     },
-                    label = { Text("Reverse") }
+                    label = { Text("Reverse") },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(clip.isReversed)
                 )
                 FilterChip(
                     selected = clip.isStabilized,
@@ -346,7 +455,9 @@ private fun ClipEditToolSheet(
                             it.copy(isStabilized = !it.isStabilized)
                         }
                     },
-                    label = { Text("Stabilize") }
+                    label = { Text("Stabilize") },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(clip.isStabilized)
                 )
                 FilterChip(
                     selected = clip.isLooped,
@@ -355,7 +466,9 @@ private fun ClipEditToolSheet(
                             it.copy(isLooped = !it.isLooped)
                         }
                     },
-                    label = { Text("Loop") }
+                    label = { Text("Loop") },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(clip.isLooped)
                 )
                 FilterChip(
                     selected = clip.isLocked,
@@ -367,11 +480,13 @@ private fun ClipEditToolSheet(
                     label = { Text(if (clip.isLocked) "Locked" else "Lock") },
                     leadingIcon = {
                         Icon(
-                            if (clip.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                            if (clip.isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                    }
+                    },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(clip.isLocked)
                 )
                 FilterChip(
                     selected = !clip.isHidden,
@@ -383,31 +498,34 @@ private fun ClipEditToolSheet(
                     label = { Text(if (clip.isHidden) "Hidden" else "Visible") },
                     leadingIcon = {
                         Icon(
-                            if (clip.isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            if (clip.isHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                    }
+                    },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(!clip.isHidden)
                 )
             }
 
-            // Zoom / Scale & Opacity Sliders
-            Text("Scale / Zoom: ${String.format(Locale.US, "%.2fx", clip.scale)}", style = MaterialTheme.typography.bodySmall)
+            Text("Scale / Zoom: ${String.format(Locale.US, "%.2fx", clip.scale)}", style = MaterialTheme.typography.bodySmall, color = colors.text)
             Slider(
                 value = clip.scale,
                 onValueChange = { s ->
                     viewModel.mutateSelectedClip("Adjusted scale") { it.copy(scale = s) }
                 },
-                valueRange = 0.3f..2.5f
+                valueRange = 0.3f..2.5f,
+                colors = sheetSliderColors()
             )
 
-            Text("Clip Opacity: ${(clip.opacity * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+            Text("Clip Opacity: ${(clip.opacity * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = colors.text)
             Slider(
                 value = clip.opacity,
                 onValueChange = { op ->
                     viewModel.mutateSelectedClip("Adjusted opacity") { it.copy(opacity = op) }
                 },
-                valueRange = 0.05f..1.0f
+                valueRange = 0.05f..1.0f,
+                colors = sheetSliderColors()
             )
         }
     }
@@ -416,37 +534,49 @@ private fun ClipEditToolSheet(
 // ============================================================================
 // 2. DEDICATED AUDIO BOTTOM SHEET (Tabs: Basic | Beats | Adjust | Voice | Effects)
 // ============================================================================
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AudioStudioToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel,
     onRequestVoicePermissionAndRecord: () -> Unit
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     val tabs = listOf("Basic", "Beats", "Adjust", "Voice", "Effects")
     var selectedTab by remember { mutableIntStateOf(0) }
     val clip = state.selectedClip
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TabRow(
+        PrimaryTabRow(
             selectedTabIndex = selectedTab,
-            containerColor = AurisSlateSurface,
-            contentColor = AurisCyanAccent,
-            modifier = Modifier.clip(RoundedCornerShape(10.dp))
+            containerColor = colors.surface2,
+            contentColor = colors.amber,
+            indicator = {
+                TabRowDefaults.PrimaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(selectedTab),
+                    color = colors.amber
+                )
+            },
+            divider = { HorizontalDivider(color = colors.divider) },
+            modifier = Modifier.clip(RoundedCornerShape(radius.chip))
         ) {
             tabs.forEachIndexed { idx, title ->
                 Tab(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
-                    text = { Text(title, style = MaterialTheme.typography.labelSmall) },
+                    selectedContentColor = colors.amber,
+                    unselectedContentColor = colors.muted,
+                    text = { Text(title, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold) },
                     modifier = Modifier.testTag("audio_tab_$title")
                 )
             }
         }
 
-        // Real-time Audio Spectrum & Waveform Visualizer
+        // Real-time Audio Spectrum Visualizer
         Surface(
-            color = AurisSlateSurface,
-            shape = RoundedCornerShape(12.dp),
+            color = colors.surface2,
+            shape = RoundedCornerShape(radius.chip),
             modifier = Modifier.fillMaxWidth()
         ) {
             Canvas(
@@ -462,7 +592,7 @@ private fun AudioStudioToolSheet(
                     val phase = (state.currentPlayheadMs / 120f) + i * 0.45f
                     val barH = (0.2f + 0.75f * kotlin.math.abs(sin(phase))) * size.height * vol.coerceIn(0.1f, 1.3f)
                     drawLine(
-                        color = if (i % 4 == 0) AurisGoldAccent else AurisCyanAccent,
+                        color = if (i % 4 == 0) colors.amber else colors.trackAudio,
                         start = Offset(i * step + 4f, (size.height - barH) / 2f),
                         end = Offset(i * step + 4f, (size.height + barH) / 2f),
                         strokeWidth = 4f
@@ -473,13 +603,14 @@ private fun AudioStudioToolSheet(
 
         when (selectedTab) {
             0 -> {
-                // BASIC: Import Music Library, Extract Audio, Volume, Fade In/Out, Mute, Ducking, Normalize
-                Text("Built-In Studio Music Library", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+                Text("Built-In Studio Music Library", style = MaterialTheme.typography.labelLarge, color = colors.amber)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(AurisCutCatalog.builtInMusicTracks) { (title, bpm, dur) ->
                         OutlinedButton(
                             onClick = { viewModel.addMusicTrackFromLibrary(title, bpm, dur) },
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(radius.button),
+                            border = BorderStroke(1.dp, colors.divider),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
                         ) {
                             Text("$title ($bpm BPM)", style = MaterialTheme.typography.labelSmall)
                         }
@@ -489,6 +620,9 @@ private fun AudioStudioToolSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { viewModel.extractAudioFromSelectedVideo() },
+                        shape = RoundedCornerShape(radius.button),
+                        border = BorderStroke(1.dp, colors.divider),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Extract Audio")
@@ -497,6 +631,9 @@ private fun AudioStudioToolSheet(
                         onClick = {
                             viewModel.mutateSelectedClip("Toggled Mute") { it.copy(isMuted = !it.isMuted, volume = if (!it.isMuted) 0f else 1f) }
                         },
+                        shape = RoundedCornerShape(radius.button),
+                        border = BorderStroke(1.dp, colors.divider),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(if (clip?.isMuted == true) "Unmute" else "Mute")
@@ -504,25 +641,28 @@ private fun AudioStudioToolSheet(
                 }
 
                 if (clip != null) {
-                    Text("Volume: ${(clip.volume * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                    Text("Volume: ${(clip.volume * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = colors.text)
                     Slider(
                         value = clip.volume,
                         onValueChange = { v -> viewModel.mutateSelectedClip("Adjusted Volume") { it.copy(volume = v) } },
-                        valueRange = 0f..1.5f
+                        valueRange = 0f..1.5f,
+                        colors = sheetSliderColors()
                     )
 
-                    Text("Fade In: ${clip.fadeInMs}ms • Fade Out: ${clip.fadeOutMs}ms", style = MaterialTheme.typography.bodySmall)
+                    Text("Fade In: ${clip.fadeInMs}ms • Fade Out: ${clip.fadeOutMs}ms", style = MaterialTheme.typography.bodySmall, color = colors.text)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Slider(
                             value = clip.fadeInMs.toFloat(),
                             onValueChange = { f -> viewModel.mutateSelectedClip("Fade In") { it.copy(fadeInMs = f.toLong()) } },
                             valueRange = 0f..3000f,
+                            colors = sheetSliderColors(),
                             modifier = Modifier.weight(1f)
                         )
                         Slider(
                             value = clip.fadeOutMs.toFloat(),
                             onValueChange = { f -> viewModel.mutateSelectedClip("Fade Out") { it.copy(fadeOutMs = f.toLong()) } },
                             valueRange = 0f..3000f,
+                            colors = sheetSliderColors(),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -535,7 +675,9 @@ private fun AudioStudioToolSheet(
                                     it.copy(audioDucking = !it.audioDucking)
                                 }
                             },
-                            label = { Text("Audio Ducking") }
+                            label = { Text("Audio Ducking") },
+                            colors = sheetChipColors(),
+                            border = sheetChipBorder(clip.audioDucking)
                         )
                         FilterChip(
                             selected = clip.audioNormalized,
@@ -544,54 +686,64 @@ private fun AudioStudioToolSheet(
                                     it.copy(audioNormalized = !it.audioNormalized)
                                 }
                             },
-                            label = { Text("Normalize (-14 LUFS)") }
+                            label = { Text("Normalize (-14 LUFS)") },
+                            colors = sheetChipColors(),
+                            border = sheetChipBorder(clip.audioNormalized)
                         )
                     }
                 }
             }
 
             1 -> {
-                // BEATS: Beat Detection, Beat Markers, Auto Cut Suggestions, Flash/Shake/Zoom/Speed Ramp on Beat
-                Text("Beat Detection & Beat-Synced Actions", style = MaterialTheme.typography.labelLarge, color = AurisGoldAccent)
+                Text("Beat Detection & Beat-Synced Actions", style = MaterialTheme.typography.labelLarge, color = colors.amber)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { viewModel.executeAiTool("ai_beat_sync", "Auto Beat Detection", "124") },
-                        colors = ButtonDefaults.buttonColors(containerColor = AurisCyanAccent, contentColor = Color(0xFF041318))
+                        shape = RoundedCornerShape(radius.button),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.amber, contentColor = colors.onAmber)
                     ) {
-                        Text("Auto Detect Beats")
+                        Text("Auto Detect Beats", fontWeight = FontWeight.Bold)
                     }
-                    OutlinedButton(onClick = { viewModel.addBeatMarkerAtPlayhead("Marker") }) {
+                    OutlinedButton(
+                        onClick = { viewModel.addBeatMarkerAtPlayhead("Marker") },
+                        shape = RoundedCornerShape(radius.button),
+                        border = BorderStroke(1.dp, colors.divider),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+                    ) {
                         Text("+ Beat @ Playhead")
                     }
                 }
 
-                Text("Trigger Action on Every Beat Marker (${state.beatMarkers.size} active):", style = MaterialTheme.typography.bodySmall)
+                Text("Trigger Action on Every Beat Marker (${state.beatMarkers.size} active):", style = MaterialTheme.typography.bodySmall, color = colors.muted)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val beatTriggers = listOf("Auto Cut", "Flash on Beat", "Shake on Beat", "Zoom on Beat", "Speed Ramp on Beat")
                     items(beatTriggers) { trigger ->
+                        val selected = state.beatMarkers.firstOrNull()?.actionOnBeat == trigger
                         FilterChip(
-                            selected = state.beatMarkers.firstOrNull()?.actionOnBeat == trigger,
+                            selected = selected,
                             onClick = { viewModel.applyBeatEffectToAllMarkers(trigger) },
-                            label = { Text(trigger) }
+                            label = { Text(trigger) },
+                            colors = sheetChipColors(),
+                            border = sheetChipBorder(selected)
                         )
                     }
                 }
 
                 if (state.beatMarkers.isNotEmpty()) {
-                    Text("Tap a beat marker pill to remove it:", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
+                    Text("Tap a beat marker pill to remove it:", style = MaterialTheme.typography.labelSmall, color = colors.muted)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(state.beatMarkers, key = { it.id }) { bm ->
                             Surface(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { viewModel.removeBeatMarker(bm.id) },
-                                color = AurisElevatedSurface
+                                color = colors.surface2
                             ) {
                                 Text(
                                     text = "◆ ${bm.timeMs}ms (${bm.actionOnBeat}) ✕",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = AurisGoldAccent,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    color = colors.amber,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                 )
                             }
                         }
@@ -600,53 +752,57 @@ private fun AudioStudioToolSheet(
             }
 
             2 -> {
-                // ADJUST: Audio EQ, Bass, Treble, Pitch, Stereo Balance
                 if (clip != null) {
-                    Text("Parametric EQ Presets", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+                    Text("Parametric EQ Presets", style = MaterialTheme.typography.labelLarge, color = colors.amber)
                     val eqPresets = listOf("Flat", "Bass Boost", "Vocal Clarity", "Cinema Surround", "Lo-Fi Radio", "Podcast")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(eqPresets) { eq ->
                             FilterChip(
                                 selected = clip.eqPreset == eq,
                                 onClick = { viewModel.mutateSelectedClip("Applied '$eq' EQ") { it.copy(eqPreset = eq) } },
-                                label = { Text(eq) }
+                                label = { Text(eq) },
+                                colors = sheetChipColors(),
+                                border = sheetChipBorder(clip.eqPreset == eq)
                             )
                         }
                     }
 
-                    Text("Bass Gain: ${String.format(Locale.US, "%+.1f dB", clip.bassBoostDb)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Bass Gain: ${String.format(Locale.US, "%+.1f dB", clip.bassBoostDb)}", style = MaterialTheme.typography.bodySmall, color = colors.text)
                     Slider(
                         value = clip.bassBoostDb,
                         onValueChange = { b -> viewModel.mutateSelectedClip("Bass EQ") { it.copy(bassBoostDb = b) } },
-                        valueRange = -12f..12f
+                        valueRange = -12f..12f,
+                        colors = sheetSliderColors()
                     )
 
-                    Text("Treble Gain: ${String.format(Locale.US, "%+.1f dB", clip.trebleBoostDb)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Treble Gain: ${String.format(Locale.US, "%+.1f dB", clip.trebleBoostDb)}", style = MaterialTheme.typography.bodySmall, color = colors.text)
                     Slider(
                         value = clip.trebleBoostDb,
                         onValueChange = { t -> viewModel.mutateSelectedClip("Treble EQ") { it.copy(trebleBoostDb = t) } },
-                        valueRange = -12f..12f
+                        valueRange = -12f..12f,
+                        colors = sheetSliderColors()
                     )
 
-                    Text("Pitch Shift: ${String.format(Locale.US, "%+.1f semitones", clip.pitchSemitones)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Pitch Shift: ${String.format(Locale.US, "%+.1f semitones", clip.pitchSemitones)}", style = MaterialTheme.typography.bodySmall, color = colors.text)
                     Slider(
                         value = clip.pitchSemitones,
                         onValueChange = { p -> viewModel.mutateSelectedClip("Pitch Shift") { it.copy(pitchSemitones = p) } },
-                        valueRange = -12f..12f
+                        valueRange = -12f..12f,
+                        colors = sheetSliderColors()
                     )
 
-                    Text("Stereo Pan Balance (L / R): ${String.format(Locale.US, "%+.2f", clip.stereoBalance)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Stereo Pan Balance (L / R): ${String.format(Locale.US, "%+.2f", clip.stereoBalance)}", style = MaterialTheme.typography.bodySmall, color = colors.text)
                     Slider(
                         value = clip.stereoBalance,
                         onValueChange = { pan -> viewModel.mutateSelectedClip("Stereo Balance") { it.copy(stereoBalance = pan) } },
-                        valueRange = -1f..1f
+                        valueRange = -1f..1f,
+                        colors = sheetSliderColors()
                     )
                 }
             }
 
             3 -> {
-                // VOICE: Record Voiceover, Noise Reduction, Voice Enhancement, Vocal Isolation/Removal
-                Text("Studio Microphone Voiceover Recorder", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+                Text("Studio Microphone Voiceover Recorder", style = MaterialTheme.typography.labelLarge, color = colors.amber)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -654,51 +810,64 @@ private fun AudioStudioToolSheet(
                     if (!state.isRecordingVoiceover) {
                         Button(
                             onClick = onRequestVoicePermissionAndRecord,
-                            colors = ButtonDefaults.buttonColors(containerColor = AurisRoseDanger, contentColor = Color.White),
-                            modifier = Modifier.testTag("start_voiceover_record_btn")
+                            shape = RoundedCornerShape(radius.button),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.onDanger),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("start_voiceover_record_btn")
                         ) {
-                            Icon(Icons.Default.Mic, contentDescription = null)
+                            Icon(Icons.Outlined.Mic, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Record Voiceover")
+                            Text("Record Voiceover", fontWeight = FontWeight.Bold)
                         }
                     } else {
                         Button(
                             onClick = { viewModel.stopVoiceoverRecording(saveClip = true) },
-                            colors = ButtonDefaults.buttonColors(containerColor = AurisGoldAccent, contentColor = Color.Black),
-                            modifier = Modifier.testTag("stop_voiceover_record_btn")
+                            shape = RoundedCornerShape(radius.button),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.amber, contentColor = colors.onAmber),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("stop_voiceover_record_btn")
                         ) {
-                            Icon(Icons.Default.Stop, contentDescription = null)
+                            Icon(Icons.Outlined.Stop, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Stop & Save (${state.recordingElapsedSec}s)")
+                            Text("Stop & Save (${state.recordingElapsedSec}s)", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
 
-                Text("Voice Processing & Isolation DSP", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+                Text("Voice Processing & Isolation DSP", style = MaterialTheme.typography.labelLarge, color = colors.amber)
                 val voiceModes = listOf("Natural", "Studio Enhance", "Noise Reduction", "Vocal Isolation", "Vocal Removal (Karaoke)", "Echo Hall", "Deep Reverb")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(voiceModes) { vm ->
+                        val selected = clip?.voiceEffect == vm
                         FilterChip(
-                            selected = clip?.voiceEffect == vm,
+                            selected = selected,
                             onClick = {
                                 viewModel.mutateSelectedClip("Applied '$vm' DSP filter") { it.copy(voiceEffect = vm) }
                             },
-                            label = { Text(vm) }
+                            label = { Text(vm) },
+                            colors = sheetChipColors(),
+                            border = sheetChipBorder(selected)
                         )
                     }
                 }
             }
 
             4 -> {
-                // EFFECTS: Sound Effects Vault & Reverb/Echo
-                Text("Insert Studio Sound Effects (SFX) at Playhead", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+                Text("Insert Studio Sound Effects (SFX) at Playhead", style = MaterialTheme.typography.labelLarge, color = colors.amber)
                 val sfxItems = listOf(
                     "Cinematic Whoosh", "Bass Sub Drop", "Camera Shutter",
                     "Vinyl Riser", "Glitch Stutter", "Khmer Gong Chime", "Applause"
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(sfxItems) { sfx ->
-                        OutlinedButton(onClick = { viewModel.addSoundEffectAtPlayhead(sfx) }) {
+                        OutlinedButton(
+                            onClick = { viewModel.addSoundEffectAtPlayhead(sfx) },
+                            shape = RoundedCornerShape(radius.button),
+                            border = BorderStroke(1.dp, colors.divider),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+                        ) {
                             Text("+ $sfx")
                         }
                     }
@@ -716,6 +885,8 @@ private fun TextAndKhmerToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     var textInput by remember(state.selectedClipId) {
         mutableStateOf(state.selectedClip?.textContent?.ifBlank { "សួស្តីកម្ពុជា • AurisCut" } ?: "សួស្តីកម្ពុជា • AurisCut")
     }
@@ -727,9 +898,9 @@ private fun TextAndKhmerToolSheet(
         "Plus Jakarta Sans",
         "JetBrains Mono"
     )
-    val colors = listOf("#FFFFFF", "#22D3EE", "#F59E0B", "#10B981", "#F43F5E", "#A855F7")
+    val swatchColors = listOf("#FFFFFF", "#FFB020", "#22B573", "#4C8DF6", "#D23B2E", "#8B5CF6")
     var selectedFont by remember { mutableStateOf(fonts.first()) }
-    var selectedColor by remember { mutableStateOf(colors.first()) }
+    var selectedColor by remember { mutableStateOf(swatchColors.first()) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
@@ -739,6 +910,8 @@ private fun TextAndKhmerToolSheet(
                 viewModel.mutateSelectedClip("Updated text content") { c -> c.copy(textContent = it, title = it.take(20)) }
             },
             label = { Text("Khmer Unicode / English Text Layer") },
+            colors = sheetTextFieldColors(),
+            shape = RoundedCornerShape(radius.button),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("text_layer_input")
@@ -747,26 +920,33 @@ private fun TextAndKhmerToolSheet(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { viewModel.addTextClip(textInput, selectedFont, selectedColor, isSubtitle = false) },
-                colors = ButtonDefaults.buttonColors(containerColor = AurisCyanAccent, contentColor = Color(0xFF041318)),
+                shape = RoundedCornerShape(radius.button),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.amber, contentColor = colors.onAmber),
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = 48.dp)
                     .testTag("add_text_layer_btn")
             ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Add Text Layer")
+                Text("Add Text Layer", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = { viewModel.speakTextWithTts(textInput) },
-                modifier = Modifier.testTag("tts_speak_btn")
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("tts_speak_btn")
             ) {
-                Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Outlined.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("TTS")
             }
         }
 
-        Text("Khmer & Latin Bundled Font Families (.TTF):", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+        Text("Khmer & Latin Bundled Font Families (.TTF):", style = MaterialTheme.typography.labelLarge, color = colors.amber)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(fonts) { font ->
                 FilterChip(
@@ -775,29 +955,34 @@ private fun TextAndKhmerToolSheet(
                         selectedFont = font
                         viewModel.mutateSelectedClip("Applied font $font") { it.copy(fontFamilyName = font) }
                     },
-                    label = { Text(font) }
+                    label = { Text(font) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(selectedFont == font)
                 )
             }
         }
 
-        Text("Cambodian Creator Khmer Title Templates:", style = MaterialTheme.typography.labelLarge, color = AurisGoldAccent)
+        Text("Cambodian Creator Khmer Title Presets:", style = MaterialTheme.typography.labelLarge, color = colors.amber)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(AurisCutCatalog.khmerTitlePresets) { (khmerTitle, khmerFont) ->
                 OutlinedButton(
                     onClick = {
                         textInput = khmerTitle
                         selectedFont = khmerFont
-                        viewModel.addTextClip(khmerTitle, khmerFont, "#F59E0B", isSubtitle = false)
-                    }
+                        viewModel.addTextClip(khmerTitle, khmerFont, "#FFB020", isSubtitle = false)
+                    },
+                    shape = RoundedCornerShape(radius.button),
+                    border = BorderStroke(1.dp, colors.divider),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
                 ) {
                     Text(khmerTitle)
                 }
             }
         }
 
-        Text("Text Color & Stroke / Glow Styling:", style = MaterialTheme.typography.bodySmall)
+        Text("Text Color & Stroke Styling:", style = MaterialTheme.typography.bodySmall, color = colors.muted)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(colors) { hex ->
+            items(swatchColors) { hex ->
                 val c = try {
                     Color(android.graphics.Color.parseColor(hex))
                 } catch (_: Exception) {
@@ -805,12 +990,12 @@ private fun TextAndKhmerToolSheet(
                 }
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(c)
                         .border(
                             width = if (selectedColor == hex) 3.dp else 1.dp,
-                            color = if (selectedColor == hex) AurisCyanAccent else Color.Gray,
+                            color = if (selectedColor == hex) colors.amber else colors.divider,
                             shape = CircleShape
                         )
                         .clickable {
@@ -822,13 +1007,14 @@ private fun TextAndKhmerToolSheet(
         }
 
         val currentSize = state.selectedClip?.fontSizeSp ?: 24f
-        Text("Font Size: ${currentSize.toInt()} sp", style = MaterialTheme.typography.bodySmall)
+        Text("Font Size: ${currentSize.toInt()} sp", style = MaterialTheme.typography.bodySmall, color = colors.text)
         Slider(
             value = currentSize,
             onValueChange = { sz ->
                 viewModel.mutateSelectedClip("Font Size") { it.copy(fontSizeSp = sz) }
             },
-            valueRange = 14f..42f
+            valueRange = 14f..42f,
+            colors = sheetSliderColors()
         )
     }
 }
@@ -841,6 +1027,8 @@ private fun CaptionsAndSrtToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     var srtEditorText by remember {
         mutableStateOf(
             "1\n00:00:00,500 --> 00:00:04,000\nសូមស្វាគមន៍មកកាន់ AurisCut Studio\n\n" +
@@ -849,50 +1037,62 @@ private fun CaptionsAndSrtToolSheet(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Auto Captions & Karaoke Word Highlighting", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+        Text("Auto Captions & Karaoke Highlighting", style = MaterialTheme.typography.labelLarge, color = colors.amber)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { viewModel.executeAiTool("ai_auto_captions", "Auto Captions (Khmer)", "Khmer (ភាសាខ្មែរ)") },
-                colors = ButtonDefaults.buttonColors(containerColor = AurisCyanAccent, contentColor = Color(0xFF041318)),
+                shape = RoundedCornerShape(radius.button),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.amber, contentColor = colors.onAmber),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Generate Khmer Captions")
+                Text("Khmer Captions", fontWeight = FontWeight.Bold)
             }
-            Button(
+            OutlinedButton(
                 onClick = { viewModel.executeAiTool("ai_auto_captions", "Auto Captions (English)", "English") },
-                colors = ButtonDefaults.buttonColors(containerColor = AurisGoldAccent, contentColor = Color(0xFF1A1102)),
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Generate English Captions")
+                Text("English Captions")
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = { viewModel.splitSelectedClipAtPlayhead() },
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                 modifier = Modifier.weight(1f)
             ) {
                 Text("Split Caption")
             }
             OutlinedButton(
                 onClick = { viewModel.mergeSelectedSubtitleWithNext() },
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Merge with Next")
+                Text("Merge Next")
             }
+            val karaoke = state.selectedClip?.isKaraokeHighlight == true
             FilterChip(
-                selected = state.selectedClip?.isKaraokeHighlight == true,
+                selected = karaoke,
                 onClick = {
                     viewModel.mutateSelectedClip("Toggled Karaoke Highlight") {
                         it.copy(isKaraokeHighlight = !it.isKaraokeHighlight)
                     }
                 },
-                label = { Text("Karaoke Glow") }
+                label = { Text("Karaoke") },
+                colors = sheetChipColors(),
+                border = sheetChipBorder(karaoke)
             )
         }
 
-        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-        Text("SRT Subtitle Import & Export", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+        HorizontalDivider(color = colors.divider)
+        Text("SRT Subtitle Import & Export", style = MaterialTheme.typography.labelLarge, color = colors.amber)
 
         OutlinedTextField(
             value = srtEditorText,
@@ -900,24 +1100,31 @@ private fun CaptionsAndSrtToolSheet(
             label = { Text("SRT Timecode & Subtitle Content") },
             minLines = 3,
             maxLines = 5,
+            colors = sheetTextFieldColors(),
+            shape = RoundedCornerShape(radius.button),
             modifier = Modifier.fillMaxWidth()
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { viewModel.importSrtContent(srtEditorText) },
+                shape = RoundedCornerShape(radius.button),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.amber, contentColor = colors.onAmber),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Import SRT to Timeline")
+                Text("Import SRT", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = {
                     srtEditorText = viewModel.exportSubtitlesToSrtString()
                     viewModel.setBannerMessage("Exported current timeline captions into SRT format.")
                 },
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Export Timeline to SRT")
+                Text("Export SRT")
             }
         }
     }
@@ -932,68 +1139,86 @@ private fun OverlayMaskChromaToolSheet(
     viewModel: AurisCutViewModel,
     onRequestAddOverlayMedia: () -> Unit
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     val clip = state.selectedClip
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(
             onClick = onRequestAddOverlayMedia,
-            colors = ButtonDefaults.buttonColors(containerColor = AurisCyanAccent, contentColor = Color(0xFF041318)),
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(radius.button),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.amber, contentColor = colors.onAmber),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
         ) {
-            Icon(Icons.Default.Add, contentDescription = null)
+            Icon(Icons.Outlined.Add, contentDescription = null)
             Spacer(Modifier.width(6.dp))
-            Text("+ Add Picture-in-Picture (PIP) Video / Image Overlay")
+            Text("Add Picture-in-Picture (PIP) Overlay", fontWeight = FontWeight.Bold)
         }
 
         if (clip != null) {
-            Text("Blend Mode:", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+            Text("Blend Mode:", style = MaterialTheme.typography.labelLarge, color = colors.amber)
             val blendModes = listOf("Normal", "Screen", "Multiply", "Overlay", "Lighten", "Darken")
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(blendModes) { mode ->
                     FilterChip(
                         selected = clip.blendMode == mode,
                         onClick = { viewModel.mutateSelectedClip("Applied $mode Blend Mode") { it.copy(blendMode = mode) } },
-                        label = { Text(mode) }
+                        label = { Text(mode) },
+                        colors = sheetChipColors(),
+                        border = sheetChipBorder(clip.blendMode == mode)
                     )
                 }
             }
 
-            Text("Geometric Masking Shape:", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+            Text("Geometric Masking Shape:", style = MaterialTheme.typography.labelLarge, color = colors.amber)
             val masks = listOf("None", "Circle", "Rectangle", "Linear", "Mirror", "Split")
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(masks) { mask ->
                     FilterChip(
                         selected = clip.maskShape == mask,
                         onClick = { viewModel.mutateSelectedClip("Applied $mask Mask") { it.copy(maskShape = mask) } },
-                        label = { Text(mask) }
+                        label = { Text(mask) },
+                        colors = sheetChipColors(),
+                        border = sheetChipBorder(clip.maskShape == mask)
                     )
                 }
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+            HorizontalDivider(color = colors.divider)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Chroma Key (Green / Blue Screen Removal)", style = MaterialTheme.typography.labelLarge, color = AurisEmeraldSuccess)
+                Text("Chroma Key (Green / Blue Screen)", style = MaterialTheme.typography.labelLarge, color = colors.success)
                 Switch(
                     checked = clip.chromaKeyEnabled,
                     onCheckedChange = { enabled ->
                         viewModel.mutateSelectedClip(if (enabled) "Enabled Chroma Key" else "Disabled Chroma Key") {
                             it.copy(chromaKeyEnabled = enabled)
                         }
-                    }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.onAmber,
+                        checkedTrackColor = colors.amber,
+                        uncheckedThumbColor = colors.muted,
+                        uncheckedTrackColor = colors.surface2
+                    )
                 )
             }
             if (clip.chromaKeyEnabled) {
                 Text(
                     text = "Color Tolerance: ${(clip.chromaTolerance * 100).toInt()}% • Spill Removal: ${(clip.chromaSpillRemoval * 100).toInt()}%",
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted
                 )
                 Slider(
                     value = clip.chromaTolerance,
                     onValueChange = { t -> viewModel.mutateSelectedClip("Chroma Tolerance") { it.copy(chromaTolerance = t) } },
-                    valueRange = 0.05f..1.0f
+                    valueRange = 0.05f..1.0f,
+                    colors = sheetSliderColors()
                 )
             }
         }
@@ -1008,6 +1233,8 @@ private fun EffectsVaultToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     val categories = AurisCutCatalog.effectCategories.keys.toList()
     var activeCat by remember { mutableStateOf(categories.first()) }
     var intensity by remember { mutableStateOf(0.8f) }
@@ -1018,16 +1245,19 @@ private fun EffectsVaultToolSheet(
                 FilterChip(
                     selected = activeCat == cat,
                     onClick = { activeCat = cat },
-                    label = { Text(cat) }
+                    label = { Text(cat) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(activeCat == cat)
                 )
             }
         }
 
-        Text("Effect Intensity: ${(intensity * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+        Text("Effect Intensity: ${(intensity * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = colors.text)
         Slider(
             value = intensity,
             onValueChange = { intensity = it },
-            valueRange = 0.1f..1.0f
+            valueRange = 0.1f..1.0f,
+            colors = sheetSliderColors()
         )
 
         val effects = AurisCutCatalog.effectCategories[activeCat].orEmpty()
@@ -1035,8 +1265,8 @@ private fun EffectsVaultToolSheet(
             items(effects) { fx ->
                 Button(
                     onClick = { viewModel.addEffectTrackClip(fx, activeCat, intensity) },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AurisElevatedSurface, contentColor = Color.White)
+                    shape = RoundedCornerShape(radius.button),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.surface2, contentColor = colors.text)
                 ) {
                     Text("+ $fx")
                 }
@@ -1053,6 +1283,8 @@ private fun FiltersToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     var customFilterName by remember { mutableStateOf("") }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1062,19 +1294,23 @@ private fun FiltersToolSheet(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Active LUT Filter: ${state.activeFilterPreset} (${(state.filterIntensity * 100).toInt()}%)",
+                text = "Active LUT: ${state.activeFilterPreset} (${(state.filterIntensity * 100).toInt()}%)",
                 style = MaterialTheme.typography.labelLarge,
-                color = AurisCyanAccent
+                color = colors.amber
             )
             TextButton(onClick = { viewModel.setBeforeAfterComparison(!state.showBeforeAfterComparison) }) {
-                Text(if (state.showBeforeAfterComparison) "Showing Before" else "Compare Before/After")
+                Text(
+                    text = if (state.showBeforeAfterComparison) "Showing Before" else "Compare",
+                    color = colors.amber
+                )
             }
         }
 
         Slider(
             value = state.filterIntensity,
             onValueChange = { viewModel.setFilterPreset(state.activeFilterPreset, it) },
-            valueRange = 0f..1f
+            valueRange = 0f..1f,
+            colors = sheetSliderColors()
         )
 
         val allFilters = AurisCutCatalog.filterPresets + state.customSavedFilters
@@ -1083,7 +1319,9 @@ private fun FiltersToolSheet(
                 FilterChip(
                     selected = state.activeFilterPreset == preset,
                     onClick = { viewModel.setFilterPreset(preset, state.filterIntensity) },
-                    label = { Text(preset) }
+                    label = { Text(preset) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(state.activeFilterPreset == preset)
                 )
             }
         }
@@ -1097,15 +1335,20 @@ private fun FiltersToolSheet(
                 onValueChange = { customFilterName = it },
                 label = { Text("Save Custom Filter Name") },
                 singleLine = true,
+                colors = sheetTextFieldColors(),
+                shape = RoundedCornerShape(radius.button),
                 modifier = Modifier.weight(1f)
             )
             Button(
                 onClick = {
                     viewModel.saveCustomFilterPreset(customFilterName)
                     customFilterName = ""
-                }
+                },
+                shape = RoundedCornerShape(radius.button),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.amber, contentColor = colors.onAmber),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Save Preset")
+                Text("Save", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1119,6 +1362,8 @@ private fun TransitionToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     var durationMs by remember { mutableStateOf((state.selectedClip?.transitionDurationMs ?: 500L).toFloat()) }
     var selectedTransition by remember { mutableStateOf(state.selectedClip?.transitionAfter ?: "Crossfade") }
 
@@ -1126,12 +1371,13 @@ private fun TransitionToolSheet(
         Text(
             text = "Transition: $selectedTransition (${durationMs.toInt()} ms)",
             style = MaterialTheme.typography.labelLarge,
-            color = AurisCyanAccent
+            color = colors.amber
         )
         Slider(
             value = durationMs,
             onValueChange = { durationMs = it },
-            valueRange = 200f..2000f
+            valueRange = 200f..2000f,
+            colors = sheetSliderColors()
         )
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1142,7 +1388,9 @@ private fun TransitionToolSheet(
                         selectedTransition = tr
                         viewModel.applyTransitionToSelectedOrAll(tr, durationMs.toLong(), applyToAll = false)
                     },
-                    label = { Text(tr) }
+                    label = { Text(tr) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(selectedTransition == tr)
                 )
             }
         }
@@ -1150,15 +1398,24 @@ private fun TransitionToolSheet(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
                 onClick = { viewModel.applyTransitionToSelectedOrAll(selectedTransition, durationMs.toLong(), applyToAll = false) },
-                modifier = Modifier.weight(1f)
+                shape = RoundedCornerShape(radius.button),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.amber, contentColor = colors.onAmber),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
             ) {
-                Text("Apply to Clip")
+                Text("Apply to Clip", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = { viewModel.applyTransitionToSelectedOrAll(selectedTransition, durationMs.toLong(), applyToAll = true) },
-                modifier = Modifier.weight(1f)
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
             ) {
-                Text("Apply to All Clips")
+                Text("Apply to All")
             }
         }
     }
@@ -1172,18 +1429,22 @@ private fun KeyframesAndAnimationToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     val properties = listOf("Position", "Scale", "Rotation", "Opacity", "Volume", "Crop", "Color", "Effects")
     var selectedProp by remember { mutableStateOf(properties.first()) }
     var selectedCurve by remember { mutableStateOf(KeyframeInterpolation.EASE_IN_OUT) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Keyframe Property & Easing Curve:", style = MaterialTheme.typography.labelLarge, color = AurisGoldAccent)
+        Text("Keyframe Property & Easing Curve:", style = MaterialTheme.typography.labelLarge, color = colors.amber)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(properties) { prop ->
                 FilterChip(
                     selected = selectedProp == prop,
                     onClick = { selectedProp = prop },
-                    label = { Text(prop) }
+                    label = { Text(prop) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(selectedProp == prop)
                 )
             }
         }
@@ -1193,7 +1454,9 @@ private fun KeyframesAndAnimationToolSheet(
                 FilterChip(
                     selected = selectedCurve == interp,
                     onClick = { selectedCurve = interp },
-                    label = { Text(interp.label) }
+                    label = { Text(interp.label) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(selectedCurve == interp)
                 )
             }
         }
@@ -1203,35 +1466,50 @@ private fun KeyframesAndAnimationToolSheet(
                 onClick = {
                     viewModel.addOrUpdateKeyframeOnSelectedClip(selectedProp, 1.0f, selectedCurve)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = AurisGoldAccent, contentColor = Color.Black),
-                modifier = Modifier.weight(1f)
+                shape = RoundedCornerShape(radius.button),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.amber, contentColor = colors.onAmber),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
             ) {
-                Text("◆ + Add Keyframe")
+                Text("◆ + Keyframe", fontWeight = FontWeight.Bold)
             }
-            OutlinedButton(onClick = { viewModel.jumpToAdjacentKeyframe(next = false) }) {
+            OutlinedButton(
+                onClick = { viewModel.jumpToAdjacentKeyframe(next = false) },
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("◀ Prev")
             }
-            OutlinedButton(onClick = { viewModel.jumpToAdjacentKeyframe(next = true) }) {
+            OutlinedButton(
+                onClick = { viewModel.jumpToAdjacentKeyframe(next = true) },
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(1.dp, colors.divider),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Next ▶")
             }
         }
 
         val kfs = state.selectedClip?.keyframes.orEmpty()
         if (kfs.isNotEmpty()) {
-            Text("Active Keyframes on Clip (Tap to delete):", style = MaterialTheme.typography.labelSmall)
+            Text("Active Keyframes on Clip (Tap to delete):", style = MaterialTheme.typography.labelSmall, color = colors.muted)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(kfs, key = { it.id }) { kf ->
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { viewModel.removeKeyframeFromSelectedClip(kf.id) },
-                        color = AurisElevatedSurface
+                        color = colors.surface2
                     ) {
                         Text(
                             text = "◆ ${kf.property} @ ${kf.timeMs}ms (${kf.interpolation.label}) ✕",
                             style = MaterialTheme.typography.labelSmall,
-                            color = AurisGoldAccent,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            color = colors.amber,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
                 }
@@ -1248,6 +1526,7 @@ private fun SpeedAndRampToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel
 ) {
+    val colors = AurisTheme.colors
     val clip = state.selectedClip
     val speedPresets = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f, 4.0f)
     val rampCurves = listOf("None", "Montage", "Hero", "Bullet", "Jump Cut", "Flash In", "Custom Curve")
@@ -1256,16 +1535,19 @@ private fun SpeedAndRampToolSheet(
         Text(
             text = "Clip Playback Speed: ${String.format(Locale.US, "%.2fx", clip?.speed ?: 1f)}",
             style = MaterialTheme.typography.labelLarge,
-            color = AurisCyanAccent
+            color = colors.amber
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(speedPresets) { spd ->
+                val selected = clip?.speed == spd
                 FilterChip(
-                    selected = clip?.speed == spd,
+                    selected = selected,
                     onClick = {
                         viewModel.mutateSelectedClip("Set clip speed to ${spd}x") { it.copy(speed = spd) }
                     },
-                    label = { Text("${spd}x") }
+                    label = { Text("${spd}x") },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(selected)
                 )
             }
         }
@@ -1278,7 +1560,8 @@ private fun SpeedAndRampToolSheet(
                         it.copy(speed = s)
                     }
                 },
-                valueRange = 0.25f..4.0f
+                valueRange = 0.25f..4.0f,
+                colors = sheetSliderColors()
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1289,7 +1572,9 @@ private fun SpeedAndRampToolSheet(
                             it.copy(preservePitch = !it.preservePitch)
                         }
                     },
-                    label = { Text("Preserve Pitch") }
+                    label = { Text("Preserve Pitch") },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(clip.preservePitch)
                 )
                 FilterChip(
                     selected = clip.smoothSlowMo,
@@ -1298,11 +1583,13 @@ private fun SpeedAndRampToolSheet(
                             it.copy(smoothSlowMo = !it.smoothSlowMo)
                         }
                     },
-                    label = { Text("Smooth Slow-Mo (Optical Flow)") }
+                    label = { Text("Smooth Slow-Mo") },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(clip.smoothSlowMo)
                 )
             }
 
-            Text("Velocity Speed Ramp Curve Presets:", style = MaterialTheme.typography.labelLarge, color = AurisGoldAccent)
+            Text("Velocity Speed Ramp Curve Presets:", style = MaterialTheme.typography.labelLarge, color = colors.amber)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(rampCurves) { curve ->
                     FilterChip(
@@ -1312,7 +1599,9 @@ private fun SpeedAndRampToolSheet(
                                 it.copy(speedRampPreset = curve)
                             }
                         },
-                        label = { Text(curve) }
+                        label = { Text(curve) },
+                        colors = sheetChipColors(),
+                        border = sheetChipBorder(clip.speedRampPreset == curve)
                     )
                 }
             }
@@ -1328,6 +1617,7 @@ private fun CanvasAndSocialPresetToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel
 ) {
+    val colors = AurisTheme.colors
     val ratios = listOf("9:16", "16:9", "1:1", "4:3", "3:4", "21:9")
     val socialPresets = listOf(
         "TikTok (9:16)" to "9:16",
@@ -1341,63 +1631,82 @@ private fun CanvasAndSocialPresetToolSheet(
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Aspect Ratio:", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+        Text("Aspect Ratio:", style = MaterialTheme.typography.labelLarge, color = colors.amber)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(ratios) { ratio ->
+                val selected = state.canvasConfig.aspectRatio == ratio
                 FilterChip(
-                    selected = state.canvasConfig.aspectRatio == ratio,
+                    selected = selected,
                     onClick = {
                         viewModel.updateCanvasConfig { it.copy(aspectRatio = ratio) }
                         viewModel.setBannerMessage("Changed canvas aspect ratio to $ratio.")
                     },
-                    label = { Text(ratio) }
+                    label = { Text(ratio) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(selected)
                 )
             }
         }
 
-        Text("Social Media Export & Canvas Presets:", style = MaterialTheme.typography.labelLarge, color = AurisGoldAccent)
+        Text("Social Media Export & Canvas Presets:", style = MaterialTheme.typography.labelLarge, color = colors.amber)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(socialPresets) { (presetLabel, ratio) ->
+                val selected = state.canvasConfig.socialPreset == presetLabel
                 FilterChip(
-                    selected = state.canvasConfig.socialPreset == presetLabel,
+                    selected = selected,
                     onClick = {
                         viewModel.updateCanvasConfig {
                             it.copy(aspectRatio = ratio, socialPreset = presetLabel)
                         }
                         viewModel.setBannerMessage("Applied $presetLabel canvas preset.")
                     },
-                    label = { Text(presetLabel) }
+                    label = { Text(presetLabel) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(selected)
                 )
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             FilterChip(
                 selected = state.canvasConfig.scaleMode == "Fit",
                 onClick = { viewModel.updateCanvasConfig { it.copy(scaleMode = "Fit") } },
-                label = { Text("Fit Canvas") }
+                label = { Text("Fit Canvas") },
+                colors = sheetChipColors(),
+                border = sheetChipBorder(state.canvasConfig.scaleMode == "Fit")
             )
             FilterChip(
                 selected = state.canvasConfig.scaleMode == "Fill",
                 onClick = { viewModel.updateCanvasConfig { it.copy(scaleMode = "Fill") } },
-                label = { Text("Fill / Crop") }
+                label = { Text("Fill / Crop") },
+                colors = sheetChipColors(),
+                border = sheetChipBorder(state.canvasConfig.scaleMode == "Fill")
             )
             FilterChip(
                 selected = state.canvasConfig.backgroundType == "Blur",
                 onClick = { viewModel.updateCanvasConfig { it.copy(backgroundType = "Blur") } },
-                label = { Text("Blur BG") }
+                label = { Text("Blur BG") },
+                colors = sheetChipColors(),
+                border = sheetChipBorder(state.canvasConfig.backgroundType == "Blur")
             )
             FilterChip(
                 selected = state.canvasConfig.backgroundType == "Gradient",
                 onClick = { viewModel.updateCanvasConfig { it.copy(backgroundType = "Gradient") } },
-                label = { Text("Gradient BG") }
+                label = { Text("Gradient BG") },
+                colors = sheetChipColors(),
+                border = sheetChipBorder(state.canvasConfig.backgroundType == "Gradient")
             )
             FilterChip(
                 selected = state.canvasConfig.showSafeAreaGuides,
                 onClick = {
                     viewModel.updateCanvasConfig { it.copy(showSafeAreaGuides = !it.showSafeAreaGuides) }
                 },
-                label = { Text("Safe Guides") }
+                label = { Text("Safe Guides") },
+                colors = sheetChipColors(),
+                border = sheetChipBorder(state.canvasConfig.showSafeAreaGuides)
             )
         }
     }
@@ -1411,28 +1720,30 @@ private fun ColorAdjustGradingToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     val adj = state.colorAdjust
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Primary Color Grading & Tone Wheels", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+            Text("Primary Color Grading", style = MaterialTheme.typography.labelLarge, color = colors.amber)
             Row {
                 TextButton(onClick = { viewModel.resetColorAdjustments() }) {
-                    Text("Reset")
+                    Text("Reset", color = colors.muted)
                 }
                 TextButton(onClick = { viewModel.saveColorAdjustmentPreset("Studio Grade") }) {
-                    Text("Save Look")
+                    Text("Save Look", color = colors.amber)
                 }
             }
         }
 
-        // Interactive RGB Tone Curve Visualizer
         Surface(
-            color = AurisSlateSurface,
-            shape = RoundedCornerShape(12.dp),
+            color = colors.surface2,
+            shape = RoundedCornerShape(radius.chip),
             modifier = Modifier.fillMaxWidth()
         ) {
             Canvas(
@@ -1452,7 +1763,7 @@ private fun ColorAdjustGradingToolSheet(
                         0f
                     )
                 }
-                drawPath(path, color = AurisCyanAccent, style = Stroke(width = 3f))
+                drawPath(path, color = colors.amber, style = Stroke(width = 3f))
             }
         }
 
@@ -1496,19 +1807,20 @@ private fun GradingSliderRow(
     valueRange: ClosedFloatingPointRange<Float> = -1f..1f,
     onValueChange: (Float) -> Unit
 ) {
+    val colors = AurisTheme.colors
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(label, style = MaterialTheme.typography.bodySmall)
-            Text(String.format(Locale.US, "%+.2f", value), style = MaterialTheme.typography.labelSmall, color = AurisCyanAccent)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = colors.text)
+            Text(String.format(Locale.US, "%+.2f", value), style = MaterialTheme.typography.labelSmall, color = colors.amber)
         }
         Slider(
             value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
-            colors = SliderDefaults.colors(thumbColor = AurisCyanAccent, activeTrackColor = AurisCyanAccent)
+            colors = sheetSliderColors()
         )
     }
 }
@@ -1518,6 +1830,8 @@ private fun GradingSliderRow(
 // ============================================================================
 @Composable
 private fun StickersAndKhmerBadgesToolSheet(viewModel: AurisCutViewModel) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     val stickers = listOf(
         "🔥 Trending Fire",
         "⚡ Flash Bolt",
@@ -1530,14 +1844,16 @@ private fun StickersAndKhmerBadgesToolSheet(viewModel: AurisCutViewModel) {
         "➡️ Neon Arrow"
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Tap a Sticker or Khmer Cultural Badge to place on Timeline:", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+        Text("Tap a Sticker or Khmer Cultural Badge to place on Timeline:", style = MaterialTheme.typography.labelLarge, color = colors.amber)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(stickers) { sticker ->
                 OutlinedButton(
                     onClick = {
                         viewModel.addTextClip(sticker, "Plus Jakarta Sans", "#FFFFFF", isSubtitle = false)
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(radius.button),
+                    border = BorderStroke(1.dp, colors.divider),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
                 ) {
                     Text(sticker)
                 }
@@ -1554,24 +1870,26 @@ private fun AiStudioToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
     var aiPrompt by remember { mutableStateOf("") }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Surface(
-            color = AurisElevatedSurface,
-            shape = RoundedCornerShape(12.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, AurisCyanAccent.copy(alpha = 0.55f))
+            color = colors.surface2,
+            shape = RoundedCornerShape(radius.button),
+            border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.45f))
         ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Gemini 3.8 Flash (Firebase AI Logic) + On-Device DSP",
+                    text = "Gemini Studio + On-Device DSP",
                     style = MaterialTheme.typography.labelLarge,
-                    color = AurisCyanAccent
+                    color = colors.amber
                 )
                 Text(
-                    text = "Cloud Gemini tools use Firebase AI Logic with App Check attestation (requires internet). Beat Sync, Silence Removal, Scene Cut Detection, and Audio DSP run locally on-device.",
+                    text = "Cloud Gemini tools use Firebase AI Logic with App Check attestation. Beat Sync, Silence Removal, Scene Cut Detection, and Audio DSP run locally.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.LightGray
+                    color = colors.muted
                 )
             }
         }
@@ -1579,9 +1897,11 @@ private fun AiStudioToolSheet(
         OutlinedTextField(
             value = aiPrompt,
             onValueChange = { aiPrompt = it },
-            label = { Text("Optional Video Topic / Editing Goal for Gemini") },
+            label = { Text("Optional Video Topic / Goal") },
             placeholder = { Text("e.g. Phnom Penh street food vlog or Angkor travel reel") },
             singleLine = true,
+            colors = sheetTextFieldColors(),
+            shape = RoundedCornerShape(radius.button),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("ai_studio_prompt_input")
@@ -1593,42 +1913,42 @@ private fun AiStudioToolSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(8.dp)
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = AurisCyanAccent)
-                Text("Running studio AI pipeline...", style = MaterialTheme.typography.bodyMedium)
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = colors.amber)
+                Text("Running studio AI pipeline...", style = MaterialTheme.typography.bodyMedium, color = colors.text)
             }
         }
 
         state.lastAiResult?.let { result ->
             Surface(
-                color = if (result.isError) AurisRoseDanger.copy(alpha = 0.14f) else AurisSlateSurface,
-                shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(
+                color = if (result.isError) colors.dangerSoft else colors.successSoft,
+                shape = RoundedCornerShape(radius.button),
+                border = BorderStroke(
                     1.dp,
-                    if (result.isError) AurisRoseDanger.copy(alpha = 0.7f) else AurisEmeraldSuccess.copy(alpha = 0.5f)
+                    if (result.isError) colors.danger.copy(alpha = 0.6f) else colors.success.copy(alpha = 0.5f)
                 )
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
+                        .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "${result.title} • ${result.executionMode.badgeLabel}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (result.isError) AurisRoseDanger else AurisEmeraldSuccess,
+                        color = if (result.isError) colors.danger else colors.success,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = result.summaryMessage,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White
+                        color = colors.text
                     )
                 }
             }
         }
 
-        Text("On-Device Algorithmic & Audio DSP Tools:", style = MaterialTheme.typography.labelLarge, color = AurisEmeraldSuccess)
+        Text("On-Device Algorithmic & Audio DSP Tools:", style = MaterialTheme.typography.labelLarge, color = colors.success)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val onDeviceTools = listOf(
                 "ai_beat_sync" to "AI Beat Sync (124 BPM)",
@@ -1641,14 +1961,15 @@ private fun AiStudioToolSheet(
                 Button(
                     onClick = { viewModel.executeAiTool(id, label) },
                     enabled = !state.isAiProcessing,
-                    colors = ButtonDefaults.buttonColors(containerColor = AurisEmeraldSuccess.copy(alpha = 0.22f), contentColor = Color.White)
+                    shape = RoundedCornerShape(radius.button),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.successSoft, contentColor = colors.text)
                 ) {
                     Text(label)
                 }
             }
         }
 
-        Text("Cloud Gemini AI Tools (Requires Internet):", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+        Text("Cloud Gemini AI Tools (Requires Internet):", style = MaterialTheme.typography.labelLarge, color = colors.amber)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val cloudTools = listOf(
                 "ai_auto_captions" to "AI Auto Captions (Khmer/EN)",
@@ -1661,9 +1982,12 @@ private fun AiStudioToolSheet(
             items(cloudTools) { (id, label) ->
                 OutlinedButton(
                     onClick = { viewModel.executeAiTool(id, label, aiPrompt) },
-                    enabled = !state.isAiProcessing
+                    enabled = !state.isAiProcessing,
+                    shape = RoundedCornerShape(radius.button),
+                    border = BorderStroke(1.dp, colors.divider),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
                 ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = AurisCyanAccent, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = colors.amber, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(label)
                 }
@@ -1682,6 +2006,10 @@ private fun ExportVideoBottomSheet(
     viewModel: AurisCutViewModel
 ) {
     val context = LocalContext.current
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
+    val spacing = AurisTheme.spacing
+
     val estimatedMb = remember(
         exportState.selectedResolution,
         exportState.selectedFps,
@@ -1693,56 +2021,72 @@ private fun ExportVideoBottomSheet(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Resolution (Hardware Encoder Validated):", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+        Text(
+            text = "Resolution (Hardware Encoder Validated):",
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.amber
+        )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(exportState.supportedResolutions) { res ->
+                val selected = exportState.selectedResolution == res
                 FilterChip(
-                    selected = exportState.selectedResolution == res,
+                    selected = selected,
                     onClick = { viewModel.updateExportSettings { it.copy(selectedResolution = res) } },
-                    label = { Text(res) }
+                    label = { Text(res) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(selected)
                 )
             }
         }
 
-        Text("Frame Rate (FPS):", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+        Text("Frame Rate (FPS):", style = MaterialTheme.typography.labelLarge, color = colors.amber)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(exportState.supportedFps) { fps ->
+                val selected = exportState.selectedFps == fps
                 FilterChip(
-                    selected = exportState.selectedFps == fps,
+                    selected = selected,
                     onClick = { viewModel.updateExportSettings { it.copy(selectedFps = fps) } },
-                    label = { Text("$fps FPS") }
+                    label = { Text("$fps FPS") },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(selected)
                 )
             }
         }
 
-        Text("Codec & Bitrate Profile:", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+        Text("Codec & Bitrate Profile:", style = MaterialTheme.typography.labelLarge, color = colors.amber)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(exportState.supportedCodecs) { codec ->
+                val selected = exportState.selectedCodec == codec
                 FilterChip(
-                    selected = exportState.selectedCodec == codec,
+                    selected = selected,
                     onClick = { viewModel.updateExportSettings { it.copy(selectedCodec = codec) } },
-                    label = { Text(codec) }
+                    label = { Text(codec) },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(selected)
                 )
             }
             val tiers = listOf("Low", "Recommended", "High")
             items(tiers) { tier ->
+                val selected = exportState.bitrateTier == tier
                 FilterChip(
-                    selected = exportState.bitrateTier == tier,
+                    selected = selected,
                     onClick = { viewModel.updateExportSettings { it.copy(bitrateTier = tier) } },
-                    label = { Text("$tier Bitrate") }
+                    label = { Text("$tier Bitrate") },
+                    colors = sheetChipColors(),
+                    border = sheetChipBorder(selected)
                 )
             }
         }
 
         Surface(
-            color = AurisSlateSurface,
-            shape = RoundedCornerShape(12.dp),
+            color = colors.surface2,
+            shape = RoundedCornerShape(radius.button),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1750,18 +2094,19 @@ private fun ExportVideoBottomSheet(
                     Text(
                         text = "Format: MP4 (${exportState.selectedCodec})",
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text
                     )
                     Text(
                         text = "Aspect: ${state.canvasConfig.aspectRatio} • Duration: ${state.totalDurationMs / 1000}s",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.LightGray
+                        color = colors.muted
                     )
                 }
                 Text(
                     text = String.format(Locale.US, "Est. %.1f MB", estimatedMb),
                     style = MaterialTheme.typography.titleMedium,
-                    color = AurisCyanAccent,
+                    color = colors.amber,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -1773,33 +2118,37 @@ private fun ExportVideoBottomSheet(
                     progress = { (exportState.exportProgressPercent / 100f).coerceIn(0f, 1f) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(6.dp)),
-                    color = AurisCyanAccent
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(radius.pill)),
+                    color = colors.amber,
+                    trackColor = colors.surface2
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Rendering Master MP4... ${exportState.exportProgressPercent}%", style = MaterialTheme.typography.bodySmall)
+                    Text("Rendering Master MP4... ${exportState.exportProgressPercent}%", style = MaterialTheme.typography.bodySmall, color = colors.text)
                     TextButton(onClick = { viewModel.cancelVideoExport() }) {
-                        Text("Cancel Export", color = AurisRoseDanger)
+                        Text("Cancel Export", color = colors.danger)
                     }
                 }
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val exportBtnInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = { viewModel.startVideoExport() },
+                    interactionSource = exportBtnInteraction,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = spacing.minTouchTarget)
+                        .aurisPressScale(exportBtnInteraction)
                         .testTag("start_master_export_button"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(radius.button),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AurisCyanAccent,
-                        contentColor = Color(0xFF041318)
+                        containerColor = colors.amber,
+                        contentColor = colors.onAmber
                     )
                 ) {
                     Text("Export to Device Gallery", fontWeight = FontWeight.Bold)
@@ -1823,10 +2172,12 @@ private fun ExportVideoBottomSheet(
                                 context.startActivity(Intent.createChooser(shareIntent, "Share Exported Video"))
                             }
                         },
-                        modifier = Modifier.height(48.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        modifier = Modifier.heightIn(min = spacing.minTouchTarget),
+                        shape = RoundedCornerShape(radius.button),
+                        border = BorderStroke(1.dp, colors.divider),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = "Share")
+                        Icon(Icons.Outlined.Share, contentDescription = "Share")
                         Spacer(Modifier.width(6.dp))
                         Text("Share")
                     }

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -8,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,49 +33,49 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.ColorLens
-import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.EmojiEmotions
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.FilterVintage
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Compare
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.FilterVintage
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material.icons.outlined.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,7 +85,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -100,25 +102,15 @@ import com.example.R
 import com.example.model.EditorBottomSheetType
 import com.example.model.TimelineClip
 import com.example.model.TrackType
-import com.example.ui.theme.AurisAmberTextTrack
-import com.example.ui.theme.AurisBlueAudioTrack
-import com.example.ui.theme.AurisBorderSubtle
-import com.example.ui.theme.AurisCharcoal
-import com.example.ui.theme.AurisCyanAccent
-import com.example.ui.theme.AurisElevatedSurface
-import com.example.ui.theme.AurisEmeraldSuccess
-import com.example.ui.theme.AurisGoldAccent
-import com.example.ui.theme.AurisObsidian
-import com.example.ui.theme.AurisPinkEffectTrack
-import com.example.ui.theme.AurisRoseDanger
-import com.example.ui.theme.AurisSlateSurface
-import com.example.ui.theme.AurisVioletTrack
-import com.example.ui.theme.BattambangKhmerFamily
-import com.example.ui.theme.JetBrainsMonoFamily
-import com.example.ui.theme.KantumruyProKhmerFamily
-import com.example.ui.theme.KoulenKhmerFamily
-import com.example.ui.theme.PlusJakartaSansFamily
-import com.example.ui.theme.SpaceGroteskFamily
+import com.example.ui.theme.AurisTheme
+import com.example.ui.theme.EditorJakartaFontFamily
+import com.example.ui.theme.EditorMonoFontFamily
+import com.example.ui.theme.EditorSpaceFontFamily
+import com.example.ui.theme.KhmerBattambangFontFamily
+import com.example.ui.theme.KhmerKantumruyFontFamily
+import com.example.ui.theme.KhmerKoulenFontFamily
+import com.example.ui.theme.aurisClickable
+import com.example.ui.theme.aurisPressScale
 import com.example.viewmodel.AurisCutViewModel
 import com.example.viewmodel.EditorWorkspaceState
 import com.example.viewmodel.ExportCapabilityState
@@ -135,10 +127,14 @@ fun EditorWorkspaceScreen(
     onRequestReplaceMedia: () -> Unit,
     onRequestVoicePermissionAndRecord: () -> Unit
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
+    val spacing = AurisTheme.spacing
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AurisObsidian)
+            .background(colors.bg)
             .testTag("editor_workspace_screen")
     ) {
         // 1. TOP BAR: Back button, Project title, Undo, Redo, Export
@@ -157,44 +153,46 @@ fun EditorWorkspaceScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                color = AurisElevatedSurface,
-                shape = RoundedCornerShape(10.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, AurisCyanAccent.copy(alpha = 0.45f))
+                    .padding(horizontal = spacing.sm, vertical = 4.dp),
+                color = colors.surface,
+                shape = RoundedCornerShape(radius.chip),
+                border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.45f))
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = spacing.sm, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = state.statusBannerMessage.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White,
+                        color = colors.text,
                         modifier = Modifier.weight(1f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Dismiss",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AurisCyanAccent,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.amber,
                         modifier = Modifier
-                            .clickable { viewModel.setBannerMessage(null) }
-                            .padding(start = 8.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .aurisClickable { viewModel.setBannerMessage(null) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
         }
 
-        // 2. VIDEO PREVIEW VIEWPORT (Supports Fullscreen toggle, Aspect Ratio, Safe Area Guides, Before/After)
+        // 2. VIDEO PREVIEW VIEWPORT
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(if (state.isFullscreenPreview) 1f else 0.42f)
-                .background(Color(0xFF07080B))
+                .background(colors.bg)
         ) {
             VideoPreviewCanvas(
                 state = state,
@@ -231,7 +229,7 @@ fun EditorWorkspaceScreen(
                     .weight(0.38f)
             )
 
-            // 4. CONTEXTUAL CLIP ACTION BAR + PRIMARY CATEGORIZED TOOLBAR
+            // 4. CONTEXTUAL CLIP ACTION BAR + PRIMARY TOOLBAR
             ContextualClipQuickBar(
                 selectedClip = state.selectedClip,
                 onSplit = { viewModel.splitSelectedClipAtPlayhead() },
@@ -276,99 +274,121 @@ private fun EditorTopBar(
     onRedo: () -> Unit,
     onOpenExport: () -> Unit
 ) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
+    val spacing = AurisTheme.spacing
+
     Surface(
-        color = AurisCharcoal,
+        color = colors.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Column {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("editor_back_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to Home",
-                        tint = Color.White
-                    )
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(spacing.minTouchTarget)
+                            .testTag("editor_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Back to Home",
+                            tint = colors.text,
+                            modifier = Modifier.size(spacing.iconSize)
+                        )
+                    }
+                    Column(modifier = Modifier.padding(end = 8.dp)) {
+                        Text(
+                            text = projectTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.text,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Autosaved • Studio Timeline",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.success,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                Column {
-                    Text(
-                        text = projectTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Autosaved • Studio Timeline",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AurisEmeraldSuccess
-                    )
-                }
-            }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                IconButton(
-                    onClick = onUndo,
-                    enabled = canUndo,
-                    modifier = Modifier.testTag("editor_undo_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Undo,
-                        contentDescription = "Undo",
-                        tint = if (canUndo) Color.White else Color.Gray
-                    )
-                }
-                IconButton(
-                    onClick = onRedo,
-                    enabled = canRedo,
-                    modifier = Modifier.testTag("editor_redo_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Redo,
-                        contentDescription = "Redo",
-                        tint = if (canRedo) Color.White else Color.Gray
-                    )
-                }
-                Button(
-                    onClick = onOpenExport,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AurisCyanAccent,
-                        contentColor = Color(0xFF041318)
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .height(36.dp)
-                        .testTag("editor_export_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FileUpload,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Export",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+                    IconButton(
+                        onClick = onUndo,
+                        enabled = canUndo,
+                        modifier = Modifier
+                            .size(spacing.minTouchTarget)
+                            .testTag("editor_undo_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Undo,
+                            contentDescription = "Undo",
+                            tint = if (canUndo) colors.text else colors.muted.copy(alpha = 0.4f),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onRedo,
+                        enabled = canRedo,
+                        modifier = Modifier
+                            .size(spacing.minTouchTarget)
+                            .testTag("editor_redo_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Redo,
+                            contentDescription = "Redo",
+                            tint = if (canRedo) colors.text else colors.muted.copy(alpha = 0.4f),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    val exportInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = onOpenExport,
+                        interactionSource = exportInteraction,
+                        shape = RoundedCornerShape(radius.button),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.amber,
+                            contentColor = colors.onAmber
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .padding(end = 4.dp)
+                            .aurisPressScale(exportInteraction)
+                            .testTag("editor_export_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FileUpload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Export",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
+            HorizontalDivider(color = colors.divider)
         }
     }
 }
@@ -378,6 +398,8 @@ private fun VideoPreviewCanvas(
     state: EditorWorkspaceState,
     modifier: Modifier = Modifier
 ) {
+    val colors = AurisTheme.colors
+
     val activeVideoClip = state.clips
         .filter { it.trackType == TrackType.VIDEO && !it.isHidden }
         .firstOrNull { state.currentPlayheadMs in it.startTimeMs..it.endTimeMs }
@@ -410,7 +432,6 @@ private fun VideoPreviewCanvas(
         else -> 9f / 16f
     }
 
-    // Build ColorMatrix for live filter + color adjustments
     val colorFilter = if (state.showBeforeAfterComparison) {
         null
     } else {
@@ -418,28 +439,27 @@ private fun VideoPreviewCanvas(
     }
 
     Box(
-        modifier = modifier.padding(8.dp),
+        modifier = modifier.padding(10.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .aspectRatio(aspectFloat, matchHeightConstraintsFirst = true)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(
                     when (state.canvasConfig.backgroundType) {
                         "Gradient" -> Brush.linearGradient(
-                            listOf(Color(0xFF0F172A), Color(0xFF1E1B4B), Color(0xFF042F2E))
+                            listOf(Color(0xFF1F1D2B), Color(0xFF2B2214), Color(0xFF141414))
                         )
                         else -> Brush.verticalGradient(
-                            listOf(Color(0xFF12151C), Color(0xFF0A0C10))
+                            listOf(colors.surface, colors.bg)
                         )
                     }
                 )
-                .border(1.dp, AurisBorderSubtle, RoundedCornerShape(12.dp)),
+                .border(1.dp, colors.divider, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
-            // Main Video Layer with scale, rotation, flip, opacity
             val clipScale = activeVideoClip?.scale ?: 1f
             val clipRot = activeVideoClip?.rotationDegrees ?: 0f
             val flipX = if (activeVideoClip?.flipHorizontal == true) -1f else 1f
@@ -473,7 +493,6 @@ private fun VideoPreviewCanvas(
                 )
             }
 
-            // Picture-in-Picture / Overlay Layer
             if (activeOverlayClip != null) {
                 Box(
                     modifier = Modifier
@@ -491,7 +510,7 @@ private fun VideoPreviewCanvas(
                         )
                         .border(
                             1.5.dp,
-                            AurisCyanAccent,
+                            colors.amber,
                             if (activeOverlayClip.maskShape == "Circle") CircleShape else RoundedCornerShape(12.dp)
                         )
                 ) {
@@ -513,7 +532,6 @@ private fun VideoPreviewCanvas(
                 }
             }
 
-            // Active Visual Effects Overlay (Vignette, Film Grain, Scanlines, Flash on Beat)
             if (activeEffectClips.isNotEmpty() || state.colorAdjust.vignette > 0.05f || state.colorAdjust.grain > 0.05f) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     if (state.colorAdjust.vignette > 0.05f) {
@@ -528,12 +546,11 @@ private fun VideoPreviewCanvas(
                             )
                         )
                     }
-                    // CRT Scanlines / Retro Film effect
                     if (activeEffectClips.any { it.title.contains("Scanlines", true) || it.title.contains("VHS", true) }) {
                         var y = 0f
                         while (y < size.height) {
                             drawLine(
-                                color = Color.Cyan.copy(alpha = 0.14f),
+                                color = colors.amber.copy(alpha = 0.14f),
                                 start = Offset(0f, y),
                                 end = Offset(size.width, y),
                                 strokeWidth = 1.5f
@@ -544,7 +561,6 @@ private fun VideoPreviewCanvas(
                 }
             }
 
-            // Active Text & Khmer Unicode Karaoke Subtitles Layer
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -554,19 +570,19 @@ private fun VideoPreviewCanvas(
             ) {
                 for (textClip in activeTextClips) {
                     val fontFamily = when {
-                        textClip.fontFamilyName.contains("Koulen", true) -> KoulenKhmerFamily
-                        textClip.fontFamilyName.contains("Battambang", true) -> BattambangKhmerFamily
-                        textClip.fontFamilyName.contains("Space", true) -> SpaceGroteskFamily
-                        textClip.fontFamilyName.contains("Mono", true) -> JetBrainsMonoFamily
-                        textClip.fontFamilyName.contains("Jakarta", true) -> PlusJakartaSansFamily
-                        else -> KantumruyProKhmerFamily
+                        textClip.fontFamilyName.contains("Koulen", true) -> KhmerKoulenFontFamily
+                        textClip.fontFamilyName.contains("Battambang", true) -> KhmerBattambangFontFamily
+                        textClip.fontFamilyName.contains("Space", true) -> EditorSpaceFontFamily
+                        textClip.fontFamilyName.contains("Mono", true) -> EditorMonoFontFamily
+                        textClip.fontFamilyName.contains("Jakarta", true) -> EditorJakartaFontFamily
+                        else -> KhmerKantumruyFontFamily
                     }
                     val textColor = parseHexColorSafe(textClip.textColorHex, Color.White)
                     Surface(
-                        color = if (textClip.isKaraokeHighlight) Color(0xCC0A0C10) else Color(0x880A0C10),
-                        shape = RoundedCornerShape(8.dp),
+                        color = if (textClip.isKaraokeHighlight) Color(0xCC141414) else Color(0x88141414),
+                        shape = RoundedCornerShape(10.dp),
                         border = if (textClip.isKaraokeHighlight) {
-                            androidx.compose.foundation.BorderStroke(1.dp, AurisGoldAccent.copy(alpha = 0.7f))
+                            BorderStroke(1.dp, colors.amber.copy(alpha = 0.7f))
                         } else null
                     ) {
                         Text(
@@ -582,18 +598,17 @@ private fun VideoPreviewCanvas(
                 }
             }
 
-            // Safe Area Guides Overlay (TikTok/Reels UI Safe Zone + Rule of Thirds Grid)
             if (state.canvasConfig.showSafeAreaGuides) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val thirdW = size.width / 3f
                     val thirdH = size.height / 3f
-                    val guideColor = AurisCyanAccent.copy(alpha = 0.45f)
+                    val guideColor = colors.text.copy(alpha = 0.35f)
                     drawLine(guideColor, Offset(thirdW, 0f), Offset(thirdW, size.height), 1.dp.toPx())
                     drawLine(guideColor, Offset(thirdW * 2, 0f), Offset(thirdW * 2, size.height), 1.dp.toPx())
                     drawLine(guideColor, Offset(0f, thirdH), Offset(size.width, thirdH), 1.dp.toPx())
                     drawLine(guideColor, Offset(0f, thirdH * 2), Offset(size.width, thirdH * 2), 1.dp.toPx())
                     drawRect(
-                        color = AurisGoldAccent.copy(alpha = 0.55f),
+                        color = colors.amber.copy(alpha = 0.65f),
                         topLeft = Offset(size.width * 0.08f, size.height * 0.10f),
                         size = Size(size.width * 0.84f, size.height * 0.76f),
                         style = Stroke(width = 1.5.dp.toPx())
@@ -602,33 +617,35 @@ private fun VideoPreviewCanvas(
             }
         }
 
-        // Top-Left HUD Badge: Aspect Ratio + Active Filter + Before/After indicator
+        // Top-Left HUD Badge
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(8.dp),
+                .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Surface(
-                color = Color(0xCC12151C),
-                shape = RoundedCornerShape(6.dp)
+                color = colors.surface.copy(alpha = 0.9f),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, colors.divider)
             ) {
                 Text(
                     text = "${state.canvasConfig.aspectRatio} • ${state.canvasConfig.scaleMode}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = AurisCyanAccent,
+                    color = colors.text,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
             if (state.activeFilterPreset != "None") {
                 Surface(
-                    color = Color(0xCC12151C),
-                    shape = RoundedCornerShape(6.dp)
+                    color = colors.surface.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.45f))
                 ) {
                     Text(
-                        text = if (state.showBeforeAfterComparison) "BEFORE (Original)" else "LUT: ${state.activeFilterPreset}",
+                        text = if (state.showBeforeAfterComparison) "BEFORE" else "LUT: ${state.activeFilterPreset}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = AurisGoldAccent,
+                        color = colors.amber,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -647,116 +664,122 @@ private fun PlaybackTransportBar(
     onToggleBeforeAfter: () -> Unit,
     onToggleFullscreen: () -> Unit
 ) {
+    val colors = AurisTheme.colors
+    val spacing = AurisTheme.spacing
+
     Surface(
-        color = AurisCharcoal,
+        color = colors.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Precision Timecode Readout (MM:SS.FF)
-            Text(
-                text = "${formatTimecodeMs(state.currentPlayheadMs)} / ${formatTimecodeMs(state.totalDurationMs)}",
-                fontFamily = JetBrainsMonoFamily,
-                style = MaterialTheme.typography.labelMedium,
-                color = AurisCyanAccent
-            )
-
-            // Center Play / Pause & Frame Stepping
+        Column {
+            HorizontalDivider(color = colors.divider)
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(
-                    onClick = onStepBackward,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .testTag("editor_step_back_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.SkipPrevious,
-                        contentDescription = "Previous Frame",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onTogglePlay,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(AurisCyanAccent)
-                        .testTag("editor_play_pause_button")
-                ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        tint = Color(0xFF041318),
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onStepForward,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .testTag("editor_step_forward_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.SkipNext,
-                        contentDescription = "Next Frame",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+                // Precision Timecode Readout (MM:SS.FF)
+                Text(
+                    text = "${formatTimecodeMs(state.currentPlayheadMs)} / ${formatTimecodeMs(state.totalDurationMs)}",
+                    fontFamily = EditorMonoFontFamily,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.amber
+                )
 
-            // Right Viewport Utilities: Safe Area Grid, Before/After Compare, Fullscreen
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                IconButton(
-                    onClick = onToggleSafeArea,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("toggle_safe_area_button")
+                // Center Play / Pause & Frame Stepping
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.GridOn,
-                        contentDescription = "Safe Area Guides",
-                        tint = if (state.canvasConfig.showSafeAreaGuides) AurisCyanAccent else Color.Gray,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    IconButton(
+                        onClick = onStepBackward,
+                        modifier = Modifier
+                            .size(spacing.minTouchTarget)
+                            .testTag("editor_step_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.SkipPrevious,
+                            contentDescription = "Previous Frame",
+                            tint = colors.text,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(colors.amber)
+                            .aurisClickable(onClick = onTogglePlay)
+                            .testTag("editor_play_pause_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                            contentDescription = if (state.isPlaying) "Pause" else "Play",
+                            tint = colors.onAmber,
+                            modifier = Modifier.size(spacing.iconSize)
+                        )
+                    }
+                    IconButton(
+                        onClick = onStepForward,
+                        modifier = Modifier
+                            .size(spacing.minTouchTarget)
+                            .testTag("editor_step_forward_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.SkipNext,
+                            contentDescription = "Next Frame",
+                            tint = colors.text,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
-                IconButton(
-                    onClick = onToggleBeforeAfter,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("toggle_before_after_button")
+
+                // Right Viewport Utilities
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Compare,
-                        contentDescription = "Before / After Filter Compare",
-                        tint = if (state.showBeforeAfterComparison) AurisGoldAccent else Color.Gray,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onToggleFullscreen,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("toggle_fullscreen_button")
-                ) {
-                    Icon(
-                        imageVector = if (state.isFullscreenPreview) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                        contentDescription = "Fullscreen Preview",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    IconButton(
+                        onClick = onToggleSafeArea,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .testTag("toggle_safe_area_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.GridOn,
+                            contentDescription = "Safe Area Guides",
+                            tint = if (state.canvasConfig.showSafeAreaGuides) colors.amber else colors.muted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onToggleBeforeAfter,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .testTag("toggle_before_after_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Compare,
+                            contentDescription = "Before / After Filter Compare",
+                            tint = if (state.showBeforeAfterComparison) colors.amber else colors.muted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onToggleFullscreen,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .testTag("toggle_fullscreen_button")
+                    ) {
+                        Icon(
+                            imageVector = if (state.isFullscreenPreview) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                            contentDescription = "Fullscreen Preview",
+                            tint = colors.text,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -773,22 +796,32 @@ private fun MultiTrackTimelineSection(
     onAddMediaClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AurisTheme.colors
     val hScrollState = rememberScrollState()
     val vScrollState = rememberScrollState()
     val pxPerSecond = 48f * state.timelineZoom
-    val totalTimelineWidthDp = ((state.totalDurationMs / 1000f) * pxPerSecond).coerceAtLeast(360f)
+    val totalTimelineWidthDp = ((state.totalDurationMs / 1000f) * pxPerSecond).coerceAtLeast(320f)
+
+    val trackOrder = listOf(
+        TrackType.VIDEO,
+        TrackType.AUDIO,
+        TrackType.TEXT,
+        TrackType.SUBTITLE,
+        TrackType.OVERLAY,
+        TrackType.EFFECT
+    )
 
     Column(
         modifier = modifier
-            .background(Color(0xFF0E1117))
-            .border(width = 1.dp, color = AurisBorderSubtle)
+            .background(colors.bg)
+            .border(width = 1.dp, color = colors.divider)
     ) {
-        // Timeline Controls Header (Zoom, Snap, Track Count, Beat Markers Count)
+        // Timeline Controls Header (Zoom, Snap, Track Count, Add Media)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(AurisSlateSurface)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .background(colors.surface2)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -798,27 +831,28 @@ private fun MultiTrackTimelineSection(
             ) {
                 Surface(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onToggleSnap)
+                        .clip(RoundedCornerShape(8.dp))
+                        .aurisClickable(onClick = onToggleSnap)
                         .testTag("timeline_snap_toggle"),
-                    color = if (state.snapToClipAndMarker) AurisCyanAccent.copy(alpha = 0.2f) else Color.Transparent,
-                    border = androidx.compose.foundation.BorderStroke(
+                    color = if (state.snapToClipAndMarker) colors.amberSoft else colors.surface,
+                    border = BorderStroke(
                         1.dp,
-                        if (state.snapToClipAndMarker) AurisCyanAccent else Color.Gray
+                        if (state.snapToClipAndMarker) colors.amber else colors.divider
                     )
                 ) {
                     Text(
                         text = if (state.snapToClipAndMarker) "SNAP ON" else "SNAP OFF",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (state.snapToClipAndMarker) AurisCyanAccent else Color.LightGray,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        fontWeight = FontWeight.Bold,
+                        color = if (state.snapToClipAndMarker) colors.amber else colors.muted,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
 
                 Text(
                     text = "${state.clips.size} clips • ${state.beatMarkers.size} beats",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.LightGray
+                    color = colors.muted
                 )
             }
 
@@ -829,138 +863,229 @@ private fun MultiTrackTimelineSection(
                 IconButton(
                     onClick = { onZoomChange(state.timelineZoom - 0.25f) },
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(32.dp)
                         .testTag("timeline_zoom_out")
                 ) {
                     Icon(
-                        Icons.Default.ZoomOut,
+                        Icons.Outlined.ZoomOut,
                         contentDescription = "Zoom Out Timeline",
-                        tint = Color.LightGray,
-                        modifier = Modifier.size(16.dp)
+                        tint = colors.text,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Text(
                     text = String.format(Locale.US, "%.1fx", state.timelineZoom),
                     style = MaterialTheme.typography.labelSmall,
-                    color = AurisCyanAccent
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.amber
                 )
                 IconButton(
                     onClick = { onZoomChange(state.timelineZoom + 0.25f) },
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(32.dp)
                         .testTag("timeline_zoom_in")
                 ) {
                     Icon(
-                        Icons.Default.ZoomIn,
+                        Icons.Outlined.ZoomIn,
                         contentDescription = "Zoom In Timeline",
-                        tint = Color.LightGray,
-                        modifier = Modifier.size(16.dp)
+                        tint = colors.text,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(
-                    onClick = onAddMediaClick,
+                Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(AurisCyanAccent)
-                        .testTag("timeline_add_media_button")
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.amber)
+                        .aurisClickable(onClick = onAddMediaClick)
+                        .testTag("timeline_add_media_button"),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.Add,
+                        Icons.Outlined.Add,
                         contentDescription = "Add Media Clip",
-                        tint = Color(0xFF041318),
-                        modifier = Modifier.size(16.dp)
+                        tint = colors.onAmber,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
 
-        // Multi-Track Ruler + Tracks Area
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .horizontalScroll(hScrollState)
-        ) {
+        HorizontalDivider(color = colors.divider)
+
+        // Sticky Left Track Header Column + Horizontally Scrollable Ruler & Lanes
+        Row(modifier = Modifier.fillMaxSize()) {
+            // Left Sticky Track Headers Column (prevents overlap with clips)
             Column(
                 modifier = Modifier
-                    .width(totalTimelineWidthDp.dp)
-                    .verticalScroll(vScrollState)
-                    .padding(bottom = 12.dp)
+                    .width(64.dp)
+                    .fillMaxHeight()
+                    .background(colors.surface)
             ) {
-                // Time Ruler + Beat Markers Bar (Draggable to Scrub Playhead)
-                Canvas(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(26.dp)
-                        .background(Color(0xFF141821))
-                        .pointerInput(state.totalDurationMs) {
-                            detectHorizontalDragGestures { change, _ ->
-                                val fraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                onSeek((fraction * state.totalDurationMs).toLong())
-                            }
-                        }
-                        .clickable {
-                            val nextMs = (state.currentPlayheadMs + 1500L) % state.totalDurationMs.coerceAtLeast(1000L)
-                            onSeek(nextMs)
-                        }
+                        .height(28.dp)
+                        .background(colors.surface2),
+                    contentAlignment = Alignment.Center
                 ) {
-                    val totalSecs = (state.totalDurationMs / 1000L).toInt().coerceAtLeast(1)
-                    for (sec in 0..totalSecs) {
-                        val x = (sec.toFloat() / totalSecs.toFloat()) * size.width
-                        drawLine(
-                            color = Color.Gray.copy(alpha = 0.6f),
-                            start = Offset(x, size.height * 0.55f),
-                            end = Offset(x, size.height),
-                            strokeWidth = 1.5f
-                        )
-                    }
-                    // Beat Markers (Golden Diamond / Circle Dots on Ruler)
-                    for (beat in state.beatMarkers) {
-                        val bx = (beat.timeMs.toFloat() / state.totalDurationMs.coerceAtLeast(1L)) * size.width
-                        drawCircle(
-                            color = if (beat.strength >= 0.9f) AurisGoldAccent else AurisCyanAccent,
-                            radius = if (beat.strength >= 0.9f) 4.5f else 3f,
-                            center = Offset(bx, size.height * 0.35f)
-                        )
-                    }
+                    Text(
+                        text = "TRACKS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.muted,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp
+                    )
                 }
 
-                // Render each Track Type lane
-                val trackOrder = listOf(
-                    TrackType.VIDEO,
-                    TrackType.AUDIO,
-                    TrackType.TEXT,
-                    TrackType.SUBTITLE,
-                    TrackType.OVERLAY,
-                    TrackType.EFFECT
-                )
-
-                for (trackType in trackOrder) {
-                    val clipsOnTrack = state.clips.filter { it.trackType == trackType }
-                    TimelineTrackLane(
-                        trackType = trackType,
-                        clips = clipsOnTrack,
-                        selectedClipId = state.selectedClipId,
-                        totalDurationMs = state.totalDurationMs,
-                        totalWidthDp = totalTimelineWidthDp,
-                        onSelectClip = onSelectClip
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(vScrollState)
+                        .padding(bottom = 12.dp)
+                ) {
+                    for (trackType in trackOrder) {
+                        val trackColor = trackColorFor(trackType)
+                        val shortLabel = when (trackType) {
+                            TrackType.VIDEO -> "VIDEO"
+                            TrackType.AUDIO -> "AUDIO"
+                            TrackType.TEXT -> "TEXT"
+                            TrackType.SUBTITLE -> "SUBS"
+                            TrackType.OVERLAY -> "PIP"
+                            TrackType.EFFECT -> "FX"
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .padding(vertical = 6.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(trackColor)
+                            )
+                            Text(
+                                text = shortLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 6.dp, end = 4.dp)
+                            )
+                        }
+                    }
                 }
             }
 
-            // Vertical Playhead Indicator Line across all tracks
-            val playheadFraction = (state.currentPlayheadMs.toFloat() / state.totalDurationMs.coerceAtLeast(1L))
-                .coerceIn(0f, 1f)
-            val playheadOffsetDp = (playheadFraction * totalTimelineWidthDp).dp
+            VerticalDivider(color = colors.divider)
 
+            // Right Horizontally Scrollable Ruler + Clip Lanes
             Box(
                 modifier = Modifier
-                    .offset(x = playheadOffsetDp)
-                    .width(2.dp)
+                    .weight(1f)
                     .fillMaxHeight()
-                    .background(Color.White)
-            )
+                    .horizontalScroll(hScrollState)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(totalTimelineWidthDp.dp)
+                        .fillMaxHeight()
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        // Time Ruler + Beat Markers Bar
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(28.dp)
+                                .background(colors.surface2)
+                                .pointerInput(state.totalDurationMs) {
+                                    detectHorizontalDragGestures { change, _ ->
+                                        val fraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                        onSeek((fraction * state.totalDurationMs).toLong())
+                                    }
+                                }
+                                .clickable {
+                                    val nextMs = (state.currentPlayheadMs + 1500L) % state.totalDurationMs.coerceAtLeast(1000L)
+                                    onSeek(nextMs)
+                                }
+                        ) {
+                            val totalSecs = (state.totalDurationMs / 1000L).toInt().coerceAtLeast(1)
+                            for (sec in 0..totalSecs) {
+                                val x = (sec.toFloat() / totalSecs.toFloat()) * size.width
+                                drawLine(
+                                    color = colors.muted.copy(alpha = 0.5f),
+                                    start = Offset(x, size.height * 0.55f),
+                                    end = Offset(x, size.height),
+                                    strokeWidth = 1.5f
+                                )
+                            }
+                            for (beat in state.beatMarkers) {
+                                val bx = (beat.timeMs.toFloat() / state.totalDurationMs.coerceAtLeast(1L)) * size.width
+                                drawCircle(
+                                    color = if (beat.strength >= 0.9f) colors.amber else colors.text,
+                                    radius = if (beat.strength >= 0.9f) 4.5f else 3f,
+                                    center = Offset(bx, size.height * 0.35f)
+                                )
+                            }
+                        }
+
+                        // Track Lanes vertically synced via same vScrollState
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .verticalScroll(vScrollState)
+                                .padding(bottom = 12.dp)
+                        ) {
+                            for (trackType in trackOrder) {
+                                val clipsOnTrack = state.clips.filter { it.trackType == trackType }
+                                TimelineTrackLane(
+                                    trackType = trackType,
+                                    clips = clipsOnTrack,
+                                    selectedClipId = state.selectedClipId,
+                                    totalDurationMs = state.totalDurationMs,
+                                    totalWidthDp = totalTimelineWidthDp,
+                                    onSelectClip = onSelectClip
+                                )
+                            }
+                        }
+                    }
+
+                    // Vertical Playhead Indicator Line
+                    val playheadFraction = (state.currentPlayheadMs.toFloat() / state.totalDurationMs.coerceAtLeast(1L))
+                        .coerceIn(0f, 1f)
+                    val playheadOffsetDp = (playheadFraction * totalTimelineWidthDp).dp
+
+                    Box(
+                        modifier = Modifier
+                            .offset(x = playheadOffsetDp)
+                            .width(2.dp)
+                            .fillMaxHeight()
+                            .background(colors.amber)
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun trackColorFor(trackType: TrackType): Color {
+    val colors = AurisTheme.colors
+    return when (trackType) {
+        TrackType.VIDEO -> colors.trackVideo
+        TrackType.AUDIO -> colors.trackAudio
+        TrackType.TEXT -> colors.trackText
+        TrackType.SUBTITLE -> colors.trackSubtitle
+        TrackType.OVERLAY -> colors.trackOverlay
+        TrackType.EFFECT -> colors.trackEffect
     }
 }
 
@@ -973,37 +1098,21 @@ private fun TimelineTrackLane(
     totalWidthDp: Float,
     onSelectClip: (String) -> Unit
 ) {
-    val trackColor = when (trackType) {
-        TrackType.VIDEO -> AurisCyanAccent
-        TrackType.AUDIO -> AurisBlueAudioTrack
-        TrackType.TEXT -> AurisAmberTextTrack
-        TrackType.SUBTITLE -> AurisEmeraldSuccess
-        TrackType.OVERLAY -> AurisVioletTrack
-        TrackType.EFFECT -> AurisPinkEffectTrack
-    }
+    val colors = AurisTheme.colors
+    val trackColor = trackColorFor(trackType)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(42.dp)
+            .height(44.dp)
             .padding(vertical = 2.dp)
-            .background(Color(0xFF11141C))
+            .background(colors.surface.copy(alpha = 0.55f))
     ) {
-        // Track label watermark on left
-        Text(
-            text = trackType.labelEn.uppercase(Locale.US),
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.25f),
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 6.dp)
-        )
-
         for (clip in clips) {
             val startFrac = (clip.startTimeMs.toFloat() / totalDurationMs.coerceAtLeast(1L)).coerceIn(0f, 0.98f)
             val durFrac = (clip.durationMs.toFloat() / totalDurationMs.coerceAtLeast(1L)).coerceIn(0.05f, 1f)
             val startDp = (startFrac * totalWidthDp).dp
-            val widthDp = (durFrac * totalWidthDp).coerceAtLeast(48f).dp
+            val widthDp = (durFrac * totalWidthDp).coerceAtLeast(52f).dp
             val isSelected = clip.id == selectedClipId
 
             Box(
@@ -1012,20 +1121,19 @@ private fun TimelineTrackLane(
                     .width(widthDp)
                     .fillMaxHeight()
                     .padding(vertical = 2.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(
-                        if (clip.isHidden) Color.DarkGray.copy(alpha = 0.35f)
-                        else trackColor.copy(alpha = if (isSelected) 0.38f else 0.22f)
+                        if (clip.isHidden) colors.surface2.copy(alpha = 0.55f)
+                        else trackColor.copy(alpha = if (isSelected) 0.34f else 0.20f)
                     )
                     .border(
                         width = if (isSelected) 2.dp else 1.dp,
-                        color = if (isSelected) Color.White else trackColor.copy(alpha = 0.7f),
-                        shape = RoundedCornerShape(8.dp)
+                        color = if (isSelected) colors.text else trackColor.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(10.dp)
                     )
                     .clickable { onSelectClip(clip.id) }
                     .testTag("timeline_clip_${clip.id}")
             ) {
-                // Audio Waveform or Keyframe diamond dots inside clip
                 if (trackType == TrackType.AUDIO) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val bars = (size.width / 6f).toInt().coerceAtLeast(4)
@@ -1045,7 +1153,7 @@ private fun TimelineTrackLane(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -1056,7 +1164,8 @@ private fun TimelineTrackLane(
                             if (clip.speed != 1.0f) append(" (${clip.speed}x)")
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -1066,7 +1175,7 @@ private fun TimelineTrackLane(
                         Text(
                             text = "◆${clip.keyframes.size}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = AurisGoldAccent
+                            color = colors.amber
                         )
                     }
                 }
@@ -1087,37 +1196,43 @@ private fun ContextualClipQuickBar(
     onDelete: () -> Unit
 ) {
     if (selectedClip == null) return
+    val colors = AurisTheme.colors
+
     Surface(
-        color = AurisSlateSurface,
+        color = colors.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                color = AurisCyanAccent.copy(alpha = 0.15f),
-                shape = RoundedCornerShape(6.dp)
+        Column {
+            HorizontalDivider(color = colors.divider)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = selectedClip.title.take(16),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AurisCyanAccent,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
+                Surface(
+                    color = colors.amberSoft,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = selectedClip.title.take(16),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.amber,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
 
-            ContextActionChip("Split", Icons.Default.ContentCut, "ctx_split_btn", onSplit)
-            ContextActionChip("Speed (${selectedClip.speed}x)", Icons.Default.Speed, "ctx_speed_btn", onSpeed)
-            ContextActionChip("Crop/Transform", Icons.Default.Crop, "ctx_crop_btn", onCrop)
-            ContextActionChip("Keyframe ◆", Icons.Default.Animation, "ctx_keyframe_btn", onKeyframe)
-            ContextActionChip("Volume", Icons.Default.VolumeUp, "ctx_volume_btn", onVolume)
-            ContextActionChip("Replace", Icons.Default.SwapHoriz, "ctx_replace_btn", onReplace)
-            ContextActionChip("Delete", Icons.Default.DeleteOutline, "ctx_delete_btn", onDelete, isDanger = true)
+                ContextActionChip("Split", Icons.Outlined.ContentCut, "ctx_split_btn", onSplit)
+                ContextActionChip("Speed (${selectedClip.speed}x)", Icons.Outlined.Speed, "ctx_speed_btn", onSpeed)
+                ContextActionChip("Crop", Icons.Outlined.Crop, "ctx_crop_btn", onCrop)
+                ContextActionChip("Keyframe", Icons.Outlined.Animation, "ctx_keyframe_btn", onKeyframe)
+                ContextActionChip("Volume", Icons.Outlined.VolumeUp, "ctx_volume_btn", onVolume)
+                ContextActionChip("Replace", Icons.Outlined.SwapHoriz, "ctx_replace_btn", onReplace)
+                ContextActionChip("Delete", Icons.Outlined.DeleteOutline, "ctx_delete_btn", onDelete, isDanger = true)
+            }
         }
     }
 }
@@ -1130,29 +1245,31 @@ private fun ContextActionChip(
     onClick: () -> Unit,
     isDanger: Boolean = false
 ) {
+    val colors = AurisTheme.colors
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(10.dp))
+            .aurisClickable(onClick = onClick)
             .testTag(testTag),
-        color = AurisElevatedSurface,
-        shape = RoundedCornerShape(8.dp)
+        color = if (isDanger) colors.dangerSoft else colors.surface2,
+        shape = RoundedCornerShape(10.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (isDanger) AurisRoseDanger else Color.White,
-                modifier = Modifier.size(14.dp)
+                tint = if (isDanger) colors.danger else colors.text,
+                modifier = Modifier.size(16.dp)
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isDanger) AurisRoseDanger else Color.White
+                fontWeight = FontWeight.Medium,
+                color = if (isDanger) colors.danger else colors.text
             )
         }
     }
@@ -1172,57 +1289,63 @@ private fun PrimaryEditorToolbar(
     isKhmer: Boolean,
     onSelectToolSheet: (EditorBottomSheetType) -> Unit
 ) {
+    val colors = AurisTheme.colors
     val tools = listOf(
-        PrimaryToolItem(EditorBottomSheetType.EDIT, "Edit", "កែសម្រួល", Icons.Default.ContentCut, "tool_edit"),
-        PrimaryToolItem(EditorBottomSheetType.AUDIO, "Audio", "សំឡេង", Icons.Default.MusicNote, "tool_audio"),
-        PrimaryToolItem(EditorBottomSheetType.TEXT, "Text", "អក្សរខ្មែរ", Icons.Default.TextFields, "tool_text"),
-        PrimaryToolItem(EditorBottomSheetType.CAPTIONS, "Captions", "ចំណងជើងរង", Icons.Default.ClosedCaption, "tool_captions"),
-        PrimaryToolItem(EditorBottomSheetType.OVERLAY, "Overlay", "ផ្ទាំងលើ", Icons.Default.Layers, "tool_overlay"),
-        PrimaryToolItem(EditorBottomSheetType.EFFECTS, "Effects", "បែបផែន", Icons.Default.AutoFixHigh, "tool_effects"),
-        PrimaryToolItem(EditorBottomSheetType.FILTERS, "Filters", "តម្រងពណ៌", Icons.Default.FilterVintage, "tool_filters"),
-        PrimaryToolItem(EditorBottomSheetType.TRANSITION, "Transition", "ចលនាប្តូរ", Icons.Default.SwapHoriz, "tool_transition"),
-        PrimaryToolItem(EditorBottomSheetType.ANIMATION, "Keyframe", "ចលនា", Icons.Default.Animation, "tool_animation"),
-        PrimaryToolItem(EditorBottomSheetType.SPEED, "Speed", "ល្បឿន", Icons.Default.Speed, "tool_speed"),
-        PrimaryToolItem(EditorBottomSheetType.CANVAS, "Canvas", "ទំហំផ្ទាំង", Icons.Default.AspectRatio, "tool_canvas"),
-        PrimaryToolItem(EditorBottomSheetType.ADJUST, "Adjust", "កែពណ៌", Icons.Default.Tune, "tool_adjust"),
-        PrimaryToolItem(EditorBottomSheetType.STICKERS, "Stickers", "ស្ទីគ័រ", Icons.Default.EmojiEmotions, "tool_stickers"),
-        PrimaryToolItem(EditorBottomSheetType.AI_TOOLS, "AI Tools", "ឧបករណ៍ AI", Icons.Default.AutoAwesome, "tool_ai")
+        PrimaryToolItem(EditorBottomSheetType.EDIT, "Edit", "កែសម្រួល", Icons.Outlined.ContentCut, "tool_edit"),
+        PrimaryToolItem(EditorBottomSheetType.AUDIO, "Audio", "សំឡេង", Icons.Outlined.MusicNote, "tool_audio"),
+        PrimaryToolItem(EditorBottomSheetType.TEXT, "Text", "អក្សរខ្មែរ", Icons.Outlined.TextFields, "tool_text"),
+        PrimaryToolItem(EditorBottomSheetType.CAPTIONS, "Captions", "ចំណងជើងរង", Icons.Outlined.ClosedCaption, "tool_captions"),
+        PrimaryToolItem(EditorBottomSheetType.OVERLAY, "Overlay", "ផ្ទាំងលើ", Icons.Outlined.Layers, "tool_overlay"),
+        PrimaryToolItem(EditorBottomSheetType.EFFECTS, "Effects", "បែបផែន", Icons.Outlined.AutoFixHigh, "tool_effects"),
+        PrimaryToolItem(EditorBottomSheetType.FILTERS, "Filters", "តម្រងពណ៌", Icons.Outlined.FilterVintage, "tool_filters"),
+        PrimaryToolItem(EditorBottomSheetType.TRANSITION, "Transition", "ចលនាប្តូរ", Icons.Outlined.SwapHoriz, "tool_transition"),
+        PrimaryToolItem(EditorBottomSheetType.ANIMATION, "Keyframe", "ចលនា", Icons.Outlined.Animation, "tool_animation"),
+        PrimaryToolItem(EditorBottomSheetType.SPEED, "Speed", "ល្បឿន", Icons.Outlined.Speed, "tool_speed"),
+        PrimaryToolItem(EditorBottomSheetType.CANVAS, "Canvas", "ទំហំផ្ទាំង", Icons.Outlined.AspectRatio, "tool_canvas"),
+        PrimaryToolItem(EditorBottomSheetType.ADJUST, "Adjust", "កែពណ៌", Icons.Outlined.Tune, "tool_adjust"),
+        PrimaryToolItem(EditorBottomSheetType.STICKERS, "Stickers", "ស្ទីគ័រ", Icons.Outlined.EmojiEmotions, "tool_stickers"),
+        PrimaryToolItem(EditorBottomSheetType.AI_TOOLS, "AI Tools", "ឧបករណ៍ AI", Icons.Outlined.AutoAwesome, "tool_ai")
     )
 
     Surface(
-        color = AurisCharcoal,
+        color = colors.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            items(tools, key = { it.tag }) { item ->
-                val selected = activeSheet == item.sheet
-                Column(
-                    modifier = Modifier
-                        .width(64.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) AurisCyanAccent.copy(alpha = 0.18f) else Color.Transparent)
-                        .clickable { onSelectToolSheet(item.sheet) }
-                        .padding(vertical = 6.dp, horizontal = 4.dp)
-                        .testTag(item.tag),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.labelEn,
-                        tint = if (selected) AurisCyanAccent else Color(0xFFD1D5DB),
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = if (isKhmer) item.labelKm else item.labelEn,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) AurisCyanAccent else Color(0xFFD1D5DB),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        Column {
+            HorizontalDivider(color = colors.divider)
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(tools, key = { it.tag }) { item ->
+                    val selected = activeSheet == item.sheet
+                    Column(
+                        modifier = Modifier
+                            .width(68.dp)
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) colors.amberSoft else Color.Transparent)
+                            .aurisClickable { onSelectToolSheet(item.sheet) }
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                            .testTag(item.tag),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.labelEn,
+                            tint = if (selected) colors.amber else colors.text,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = if (isKhmer) item.labelKm else item.labelEn,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) colors.amber else colors.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

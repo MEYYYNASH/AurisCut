@@ -5,41 +5,48 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,35 +57,45 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AppPreferencesState
-import com.example.ui.theme.AurisCyanAccent
-import com.example.ui.theme.AurisEmeraldSuccess
-import com.example.ui.theme.AurisGoldAccent
+import com.example.ui.theme.AurisTheme
+import com.example.ui.theme.aurisClickable
+import com.example.ui.theme.aurisPressScale
 import com.example.update.InstalledBuildInfo
 import com.example.update.OtaUpdateState
 import com.example.update.ReleaseManifest
+import com.example.viewmodel.ExportCapabilityState
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileAndSettingsScreen(
     preferences: AppPreferencesState,
     installedBuild: InstalledBuildInfo,
     otaUpdateState: OtaUpdateState,
     showDedicatedAboutUpdateSubscreen: Boolean,
+    appearanceMode: String = if (preferences.isDarkTheme) "Dark" else "Light",
+    activeProjectCount: Int = 0,
+    exportState: ExportCapabilityState = ExportCapabilityState(),
+    onUpdateExportSettings: ((ExportCapabilityState) -> ExportCapabilityState) -> Unit = {},
     onOpenAboutSubscreen: () -> Unit,
     onCloseAboutSubscreen: () -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onAppearanceModeChange: (String) -> Unit = { mode ->
+        onToggleDarkTheme(mode != "Light")
+    },
     onToggleKhmerLocale: (Boolean) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onToggleAutosave: (Boolean) -> Unit,
@@ -113,25 +130,34 @@ fun ProfileAndSettingsScreen(
         return
     }
 
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
+    val spacing = AurisTheme.spacing
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 20.dp)
+            .background(colors.bg)
+            .padding(horizontal = spacing.screenPadding)
             .testTag("profile_settings_screen"),
-        contentPadding = PaddingValues(vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(vertical = spacing.screenPadding),
+        verticalArrangement = Arrangement.spacedBy(spacing.md)
     ) {
+        // Heading
         item {
             Text(
-                text = if (preferences.isKhmerLocale) "ការកំណត់ និងព័ត៌មានកម្មវិធី • Settings" else "Settings & Studio Preferences",
+                text = if (preferences.isKhmerLocale) {
+                    "ការកំណត់ និងស្ទូឌីយោ • Settings & Studio Preferences"
+                } else {
+                    "Settings & Studio Preferences"
+                },
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
+                color = colors.text
             )
         }
 
-        // Software Update Section directly in Settings
+        // 1. Software Update Card
         item {
             SoftwareUpdateSettingsSection(
                 installed = installedBuild,
@@ -151,21 +177,385 @@ fun ProfileAndSettingsScreen(
             )
         }
 
-        // Featured Card: About AurisCut & Release Configuration
+        // 2. Appearance (System / Light / Dark + Khmer UI)
         item {
-            Card(
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(radius.card),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.divider)
+            ) {
+                Column(
+                    modifier = Modifier.padding(spacing.screenPadding),
+                    verticalArrangement = Arrangement.spacedBy(spacing.md)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DarkMode,
+                            contentDescription = null,
+                            tint = colors.amber,
+                            modifier = Modifier.size(spacing.iconSize)
+                        )
+                        Text(
+                            text = "Appearance",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.text
+                        )
+                    }
+
+                    // Segmented 3-way selector: System / Light / Dark
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(radius.button),
+                        color = colors.surface2
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf("System", "Light", "Dark").forEach { mode ->
+                                val selected = appearanceMode == mode
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = spacing.minTouchTarget)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .aurisClickable { onAppearanceModeChange(mode) }
+                                        .testTag("appearance_mode_$mode"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) colors.amber else colors.surface2
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = mode,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) colors.onAmber else colors.muted,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = colors.divider)
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = spacing.minTouchTarget),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Language,
+                                contentDescription = null,
+                                tint = colors.muted,
+                                modifier = Modifier.size(spacing.iconSize)
+                            )
+                            Column {
+                                Text(
+                                    text = "Khmer / English UI (ភាសាខ្មែរ)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.text
+                                )
+                                Text(
+                                    text = "Bilingual creator labels and Khmer typography",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.muted
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = preferences.isKhmerLocale,
+                            onCheckedChange = onToggleKhmerLocale,
+                            colors = aurisSwitchColors(),
+                            modifier = Modifier.testTag("toggle_khmer_locale")
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Export Quality
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(radius.card),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.divider)
+            ) {
+                Column(
+                    modifier = Modifier.padding(spacing.screenPadding),
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.HighQuality,
+                                contentDescription = null,
+                                tint = colors.amber,
+                                modifier = Modifier.size(spacing.iconSize)
+                            )
+                            Text(
+                                text = "Export quality",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.text
+                            )
+                        }
+                        Text(
+                            text = "${exportState.selectedResolution} • ${exportState.selectedFps}fps",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.amber
+                        )
+                    }
+
+                    Text(
+                        text = "Default studio output (${exportState.selectedCodec})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        exportState.supportedResolutions.forEach { res ->
+                            val selected = exportState.selectedResolution == res
+                            Surface(
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(radius.chip))
+                                    .aurisClickable {
+                                        onUpdateExportSettings { it.copy(selectedResolution = res) }
+                                    }
+                                    .testTag("settings_export_res_$res"),
+                                shape = RoundedCornerShape(radius.chip),
+                                color = if (selected) colors.amber else colors.surface2
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = res,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) colors.onAmber else colors.text
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        exportState.supportedFps.forEach { fps ->
+                            val selected = exportState.selectedFps == fps
+                            Surface(
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(radius.chip))
+                                    .aurisClickable {
+                                        onUpdateExportSettings { it.copy(selectedFps = fps) }
+                                    }
+                                    .testTag("settings_export_fps_$fps"),
+                                shape = RoundedCornerShape(radius.chip),
+                                color = if (selected) colors.amberSoft else colors.surface2,
+                                border = if (selected) BorderStroke(1.dp, colors.amber) else null
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "$fps FPS",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) colors.amber else colors.muted
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Storage & Engine
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(radius.card),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.divider)
+            ) {
+                Column(
+                    modifier = Modifier.padding(spacing.screenPadding),
+                    verticalArrangement = Arrangement.spacedBy(spacing.md)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Storage,
+                                contentDescription = null,
+                                tint = colors.amber,
+                                modifier = Modifier.size(spacing.iconSize)
+                            )
+                            Text(
+                                text = "Storage",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.text
+                            )
+                        }
+                        Surface(
+                            color = colors.surface2,
+                            shape = RoundedCornerShape(radius.pill)
+                        ) {
+                            Text(
+                                text = "$activeProjectCount drafts",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.muted,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = spacing.minTouchTarget),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Save,
+                                contentDescription = null,
+                                tint = colors.success,
+                                modifier = Modifier.size(spacing.iconSize)
+                            )
+                            Column {
+                                Text(
+                                    text = "Real-time autosave",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.text
+                                )
+                                Text(
+                                    text = "Saves timeline edits automatically to local Room storage",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.muted
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = preferences.autosaveEnabled,
+                            onCheckedChange = onToggleAutosave,
+                            colors = aurisSwitchColors(),
+                            modifier = Modifier.testTag("toggle_autosave")
+                        )
+                    }
+
+                    HorizontalDivider(color = colors.divider)
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = spacing.minTouchTarget),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Memory,
+                                contentDescription = null,
+                                tint = colors.muted,
+                                modifier = Modifier.size(spacing.iconSize)
+                            )
+                            Column {
+                                Text(
+                                    text = "Hardware MediaCodec acceleration",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.text
+                                )
+                                Text(
+                                    text = "Optimized for smooth 4K timeline playback and HEVC export",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.muted
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = preferences.hardwareAccelEnabled,
+                            onCheckedChange = onToggleHardwareAccel,
+                            colors = aurisSwitchColors(),
+                            modifier = Modifier.testTag("toggle_hw_accel")
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5. About Card
+        item {
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable(onClick = onOpenAboutSubscreen)
+                    .clip(RoundedCornerShape(radius.card))
+                    .aurisClickable(onClick = onOpenAboutSubscreen)
                     .testTag("open_about_auriscut_card"),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(radius.card),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.divider)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(18.dp),
+                        .padding(spacing.screenPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -173,207 +563,52 @@ fun ProfileAndSettingsScreen(
                         painter = painterResource(id = R.drawable.img_auriscut_logo_1795814469972),
                         contentDescription = "AurisCut",
                         modifier = Modifier
-                            .size(54.dp)
+                            .size(52.dp)
                             .clip(RoundedCornerShape(14.dp)),
                         contentScale = ContentScale.Crop
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "About AurisCut & OTA Config",
+                            text = "About AurisCut",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = colors.text
                         )
                         Text(
                             text = "v${installedBuild.versionName} • Build ${installedBuild.versionCode} • ${installedBuild.releaseDate}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = AurisCyanAccent
+                            color = colors.amber,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Repository source, release verification & changelog history",
+                            text = "Repository config, OTA diagnostics & version testing",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = colors.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Surface(
-                        color = AurisCyanAccent.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = "Open",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AurisCyanAccent,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Localization & Appearance Section
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Appearance & Cambodian Creator Support",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = AurisCyanAccent
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = "Open About",
+                        tint = colors.muted,
+                        modifier = Modifier.size(spacing.iconSize)
                     )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Language, contentDescription = null, tint = AurisGoldAccent)
-                            Column {
-                                Text(
-                                    text = "Khmer / English UI (ភាសាខ្មែរ)",
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = "Bilingual Khmer Unicode labels, templates & Kantumruy/Koulen typography",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = preferences.isKhmerLocale,
-                            onCheckedChange = onToggleKhmerLocale,
-                            modifier = Modifier.testTag("toggle_khmer_locale")
-                        )
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.DarkMode, contentDescription = null, tint = AurisCyanAccent)
-                            Column {
-                                Text(
-                                    text = "Studio Dark Workspace",
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = "Charcoal & obsidian OLED surfaces optimized for color accuracy",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = preferences.isDarkTheme,
-                            onCheckedChange = onToggleDarkTheme,
-                            modifier = Modifier.testTag("toggle_dark_theme")
-                        )
-                    }
-                }
-            }
-        }
-
-        // Performance & Project Engine Section
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Performance & Project Engine",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = AurisCyanAccent
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Save, contentDescription = null, tint = AurisEmeraldSuccess)
-                            Column {
-                                Text(
-                                    text = "Real-Time Autosave & Crash Recovery",
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = "Automatically persists timeline edits to local SQLite Room storage",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = preferences.autosaveEnabled,
-                            onCheckedChange = onToggleAutosave,
-                            modifier = Modifier.testTag("toggle_autosave")
-                        )
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Memory, contentDescription = null, tint = AurisCyanAccent)
-                            Column {
-                                Text(
-                                    text = "Hardware MediaCodec Acceleration",
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = "Optimized for high-bitrate 4K timelines and hardware HEVC encoding",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = preferences.hardwareAccelEnabled,
-                            onCheckedChange = onToggleHardwareAccel,
-                            modifier = Modifier.testTag("toggle_hw_accel")
-                        )
-                    }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun aurisSwitchColors() = SwitchDefaults.colors(
+    checkedThumbColor = AurisTheme.colors.onAmber,
+    checkedTrackColor = AurisTheme.colors.amber,
+    uncheckedThumbColor = AurisTheme.colors.muted,
+    uncheckedTrackColor = AurisTheme.colors.surface2,
+    uncheckedBorderColor = AurisTheme.colors.divider
+)
 
 @Composable
 fun AboutAurisCutUpdateScreen(
@@ -393,17 +628,21 @@ fun AboutAurisCutUpdateScreen(
     onDismissUpdateState: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
+    val spacing = AurisTheme.spacing
+
     var ownerInput by remember(preferences.githubOwner) { mutableStateOf(preferences.githubOwner) }
     var repoInput by remember(preferences.githubRepo) { mutableStateOf(preferences.githubRepo) }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 20.dp)
+            .background(colors.bg)
+            .padding(horizontal = spacing.screenPadding)
             .testTag("about_auriscut_update_screen"),
-        contentPadding = PaddingValues(vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(vertical = spacing.md),
+        verticalArrangement = Arrangement.spacedBy(spacing.md)
     ) {
         item {
             Row(
@@ -412,23 +651,28 @@ fun AboutAurisCutUpdateScreen(
             ) {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.testTag("about_back_button")
+                    modifier = Modifier
+                        .size(spacing.minTouchTarget)
+                        .testTag("about_back_button")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to Settings"
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "Back to Settings",
+                        tint = colors.text,
+                        modifier = Modifier.size(spacing.iconSize)
                     )
                 }
                 Column {
                     Text(
                         text = "Software Update & About",
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = colors.text
                     )
                     Text(
                         text = "Over-the-Air GitHub Releases Updater",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.muted
                     )
                 }
             }
@@ -438,12 +682,12 @@ fun AboutAurisCutUpdateScreen(
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                shape = RoundedCornerShape(radius.card),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.divider)
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(spacing.screenPadding),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Row(
@@ -454,7 +698,7 @@ fun AboutAurisCutUpdateScreen(
                             painter = painterResource(id = R.drawable.img_auriscut_logo_1795814469972),
                             contentDescription = "AurisCut Icon",
                             modifier = Modifier
-                                .size(62.dp)
+                                .size(60.dp)
                                 .clip(RoundedCornerShape(16.dp)),
                             contentScale = ContentScale.Crop
                         )
@@ -462,22 +706,23 @@ fun AboutAurisCutUpdateScreen(
                             Text(
                                 text = "AurisCut",
                                 style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = colors.text
                             )
                             Text(
                                 text = "versionName: ${installedBuild.versionName}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = AurisCyanAccent
+                                color = colors.amber
                             )
                             Text(
                                 text = "versionCode: ${installedBuild.versionCode} • Released ${installedBuild.releaseDate}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = colors.muted
                             )
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                    HorizontalDivider(color = colors.divider)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -487,7 +732,7 @@ fun AboutAurisCutUpdateScreen(
                             Text(
                                 text = "Last Checked",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = colors.muted
                             )
                             Text(
                                 text = if (preferences.lastCheckedTimeMs > 0L) {
@@ -497,45 +742,50 @@ fun AboutAurisCutUpdateScreen(
                                     "Never"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                color = colors.text
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 text = "Latest Known Release",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = colors.muted
                             )
                             Text(
                                 text = preferences.lastKnownLatestVersion.ifBlank { "v${installedBuild.versionName}" },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = AurisCyanAccent
+                                color = colors.amber
                             )
                         }
                     }
 
+                    val checkInteraction = remember { MutableInteractionSource() }
+                    val isBusy = otaUpdateState is OtaUpdateState.Checking || otaUpdateState is OtaUpdateState.Downloading
                     Button(
                         onClick = {
                             onSaveGitHubRepo(ownerInput, repoInput)
                             onCheckForUpdates(ownerInput, repoInput, null)
                         },
-                        enabled = otaUpdateState !is OtaUpdateState.Checking && otaUpdateState !is OtaUpdateState.Downloading,
+                        enabled = !isBusy,
+                        interactionSource = checkInteraction,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .heightIn(min = 50.dp)
+                            .aurisPressScale(checkInteraction, enabled = !isBusy)
                             .testTag("check_for_updates_button"),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(radius.button),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AurisCyanAccent,
-                            contentColor = Color(0xFF041318)
+                            containerColor = colors.amber,
+                            contentColor = colors.onAmber
                         )
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Check for Updates",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -547,11 +797,11 @@ fun AboutAurisCutUpdateScreen(
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                shape = RoundedCornerShape(radius.card),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.divider)
             ) {
-                BoxWrapper(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(spacing.md)) {
                     OtaInteractiveStateBody(
                         state = otaUpdateState,
                         installed = installedBuild,
@@ -573,12 +823,12 @@ fun AboutAurisCutUpdateScreen(
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                shape = RoundedCornerShape(radius.card),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.divider)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(spacing.screenPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
@@ -586,21 +836,22 @@ fun AboutAurisCutUpdateScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            Icons.Default.Security,
+                            Icons.Outlined.Security,
                             contentDescription = null,
-                            tint = AurisGoldAccent,
-                            modifier = Modifier.size(20.dp)
+                            tint = colors.amber,
+                            modifier = Modifier.size(spacing.iconSize)
                         )
                         Text(
-                            text = "Version Comparison Verification Scenarios",
+                            text = "Version Comparison Verification",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = colors.text
                         )
                     }
                     Text(
                         text = "Installed: v${installedBuild.versionName} (code ${installedBuild.versionCode}). Simulate manifest comparisons:",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.muted
                     )
 
                     Row(
@@ -625,11 +876,14 @@ fun AboutAurisCutUpdateScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = spacing.minTouchTarget)
                                 .testTag("scenario_a_button"),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(radius.button),
+                            border = BorderStroke(1.dp, colors.divider),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                             contentPadding = PaddingValues(8.dp)
                         ) {
-                            Text("Scenario A\n(Up to date)", style = MaterialTheme.typography.labelSmall)
+                            Text("Scenario A\n(Up to date)", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
                         }
 
                         OutlinedButton(
@@ -638,28 +892,31 @@ fun AboutAurisCutUpdateScreen(
                                     ownerInput,
                                     repoInput,
                                     ReleaseManifest(
-                                        versionName = "1.0.1",
+                                        versionName = "1.0.2",
                                         versionCode = installedBuild.versionCode + 1L,
                                         releaseDate = "2026-12-01",
                                         releaseTimestampMs = installedBuild.releaseTimestampMs + 3600_000L,
-                                        apkUrl = "https://github.com/$ownerInput/$repoInput/releases/download/v1.0.1/AurisCut-v1.0.1.apk",
+                                        apkUrl = "https://github.com/$ownerInput/$repoInput/releases/download/v1.0.2/AurisCut-v1.0.2.apk",
                                         notes = listOf(
                                             "Improved multi-track timeline scrubbing performance.",
                                             "Added resumable HTTP Range OTA updates with SHA-256 verification.",
                                             "Refined Khmer Unicode subtitle rendering."
                                         ),
-                                        releasePageUrl = "https://github.com/$ownerInput/$repoInput/releases/tag/v1.0.1",
+                                        releasePageUrl = "https://github.com/$ownerInput/$repoInput/releases/tag/v1.0.2",
                                         apkSizeBytes = 20_552_089L
                                     )
                                 )
                             },
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = spacing.minTouchTarget)
                                 .testTag("scenario_b_button"),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(radius.button),
+                            border = BorderStroke(1.dp, colors.divider),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                             contentPadding = PaddingValues(8.dp)
                         ) {
-                            Text("Scenario B\n(v1.0.1 / code 2)", style = MaterialTheme.typography.labelSmall)
+                            Text("Scenario B\n(Next release)", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
                         }
                     }
 
@@ -689,11 +946,14 @@ fun AboutAurisCutUpdateScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = spacing.minTouchTarget)
                                 .testTag("scenario_c_button"),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(radius.button),
+                            border = BorderStroke(1.dp, colors.divider),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                             contentPadding = PaddingValues(8.dp)
                         ) {
-                            Text("Scenario C\n(Same-ver rebuild)", style = MaterialTheme.typography.labelSmall)
+                            Text("Scenario C\n(Same-ver rebuild)", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
                         }
 
                         OutlinedButton(
@@ -714,11 +974,14 @@ fun AboutAurisCutUpdateScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = spacing.minTouchTarget)
                                 .testTag("scenario_d_button"),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(radius.button),
+                            border = BorderStroke(1.dp, colors.divider),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
                             contentPadding = PaddingValues(8.dp)
                         ) {
-                            Text("Scenario D\n(Older Release)", style = MaterialTheme.typography.labelSmall)
+                            Text("Scenario D\n(Older Release)", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -729,17 +992,29 @@ fun AboutAurisCutUpdateScreen(
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface
+                shape = RoundedCornerShape(radius.card),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.divider)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(spacing.screenPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         text = "GitHub OTA Manifest & Repository",
                         style = MaterialTheme.typography.titleSmall,
-                        color = AurisCyanAccent
+                        fontWeight = FontWeight.Bold,
+                        color = colors.amber
+                    )
+
+                    val fieldColors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.amber,
+                        unfocusedBorderColor = colors.divider,
+                        focusedLabelColor = colors.amber,
+                        unfocusedLabelColor = colors.muted,
+                        focusedTextColor = colors.text,
+                        unfocusedTextColor = colors.text,
+                        cursorColor = colors.amber
                     )
 
                     OutlinedTextField(
@@ -747,6 +1022,8 @@ fun AboutAurisCutUpdateScreen(
                         onValueChange = { ownerInput = it },
                         label = { Text("GitHub Owner (USERNAME / ORG)") },
                         singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(radius.button),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("github_owner_input")
@@ -757,6 +1034,8 @@ fun AboutAurisCutUpdateScreen(
                         onValueChange = { repoInput = it },
                         label = { Text("GitHub Repository Name") },
                         singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(radius.button),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("github_repo_input")
@@ -765,33 +1044,38 @@ fun AboutAurisCutUpdateScreen(
                     Text(
                         text = "Manifest: raw.githubusercontent.com/$ownerInput/$repoInput/main/version.json",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.muted
                     )
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = spacing.minTouchTarget),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Check for updates on startup",
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.text
                             )
                             Text(
                                 text = "Silently checks version.json on launch without interrupting editing",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = colors.muted
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Switch(
                             checked = preferences.autoCheckUpdates,
                             onCheckedChange = onToggleAutoCheckUpdates,
+                            colors = aurisSwitchColors(),
                             modifier = Modifier.testTag("auto_check_updates_switch")
                         )
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                    HorizontalDivider(color = colors.divider)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -800,8 +1084,12 @@ fun AboutAurisCutUpdateScreen(
                     ) {
                         OutlinedButton(
                             onClick = { onSaveGitHubRepo(ownerInput, repoInput) },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.testTag("save_github_config_button")
+                            shape = RoundedCornerShape(radius.button),
+                            border = BorderStroke(1.dp, colors.divider),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
+                            modifier = Modifier
+                                .heightIn(min = spacing.minTouchTarget)
+                                .testTag("save_github_config_button")
                         ) {
                             Text("Save Repository")
                         }
@@ -812,13 +1100,16 @@ fun AboutAurisCutUpdateScreen(
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                                 context.startActivity(intent)
                             },
-                            modifier = Modifier.testTag("github_releases_link_button")
+                            modifier = Modifier
+                                .heightIn(min = spacing.minTouchTarget)
+                                .testTag("github_releases_link_button")
                         ) {
-                            Text("GitHub Releases")
+                            Text("GitHub Releases", color = colors.amber)
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
-                                Icons.AutoMirrored.Filled.OpenInNew,
+                                Icons.AutoMirrored.Outlined.OpenInNew,
                                 contentDescription = null,
+                                tint = colors.amber,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -826,15 +1117,5 @@ fun AboutAurisCutUpdateScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun BoxWrapper(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    Column(modifier = modifier) {
-        content()
     }
 }
