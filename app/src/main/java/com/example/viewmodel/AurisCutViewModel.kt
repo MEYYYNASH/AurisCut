@@ -10,7 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AiRepository
 import com.example.ai.AiToolResult
-import com.example.ai.PlaceholderAndOnDeviceAiRepository
+import com.example.ai.FirebaseAiRepository
 import com.example.data.AppPreferencesState
 import com.example.data.AurisCutDatabase
 import com.example.data.PreferencesRepository
@@ -107,7 +107,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     private val projectRepository = ProjectRepository(database.projectDao())
     private val preferencesRepository = PreferencesRepository(application)
     val updateService = GitHubUpdateService(application)
-    private val aiRepository: AiRepository = PlaceholderAndOnDeviceAiRepository()
+    private val aiRepository: AiRepository = FirebaseAiRepository()
 
     val activeProjects: StateFlow<List<ProjectEntity>> = projectRepository.activeProjects
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -1181,42 +1181,57 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         if (_editorState.value.isAiProcessing) return
         viewModelScope.launch {
             _editorState.value = _editorState.value.copy(isAiProcessing = true)
-            val state = _editorState.value
-            val result = when (toolId) {
-                "ai_auto_captions" -> aiRepository.runAutoCaptions(
-                    language = parameter.ifBlank { if (preferencesState.value.isKhmerLocale) "Khmer (ភាសាខ្មែរ)" else "English" },
-                    durationMs = state.totalDurationMs
-                )
-                "ai_beat_sync" -> aiRepository.runBeatSyncDetection(
-                    bpm = parameter.toIntOrNull() ?: 124,
-                    durationMs = state.totalDurationMs
-                )
-                "ai_silence_removal" -> aiRepository.runSilenceRemoval(state.clips)
-                "ai_noise_reduction", "ai_voice_enhance" -> aiRepository.runAudioNoiseAndVoiceEnhance(toolTitle)
-                "ai_scene_detection" -> aiRepository.runSceneDetection(state.totalDurationMs)
-                else -> aiRepository.runCloudGenerativeFeature(toolId, toolTitle, parameter)
-            }
+            try {
+                val state = _editorState.value
+                val result = when (toolId) {
+                    "ai_auto_captions" -> aiRepository.runAutoCaptions(
+                        language = parameter.ifBlank { if (preferencesState.value.isKhmerLocale) "Khmer (ភាសាខ្មែរ)" else "English" },
+                        durationMs = state.totalDurationMs,
+                        contextPrompt = state.projectTitle
+                    )
+                    "ai_beat_sync" -> aiRepository.runBeatSyncDetection(
+                        bpm = parameter.toIntOrNull() ?: 124,
+                        durationMs = state.totalDurationMs
+                    )
+                    "ai_silence_removal" -> aiRepository.runSilenceRemoval(state.clips)
+                    "ai_noise_reduction", "ai_voice_enhance" -> aiRepository.runAudioNoiseAndVoiceEnhance(toolTitle)
+                    "ai_scene_detection" -> aiRepository.runSceneDetection(state.totalDurationMs)
+                    else -> aiRepository.runCloudGenerativeFeature(
+                        toolId = toolId,
+                        toolTitle = toolTitle,
+                        prompt = parameter.ifBlank { "Project: ${state.projectTitle}, Aspect: ${state.canvasConfig.aspectRatio}" }
+                    )
+                }
 
-            var updatedClips = state.clips
-            var updatedBeats = state.beatMarkers
-            if (result.generatedClips.isNotEmpty()) {
-                updatedClips = updatedClips + result.generatedClips
-            }
-            if (result.generatedBeats.isNotEmpty()) {
-                updatedBeats = result.generatedBeats
-            }
-            if (toolId == "ai_scene_detection") {
-                splitSelectedClipAtPlayhead()
-                updatedClips = _editorState.value.clips
-            }
+                var updatedClips = state.clips
+                var updatedBeats = state.beatMarkers
+                if (!result.isError && result.generatedClips.isNotEmpty()) {
+                    updatedClips = updatedClips + result.generatedClips
+                }
+                if (!result.isError && result.generatedBeats.isNotEmpty()) {
+                    updatedBeats = result.generatedBeats
+                }
+                if (!result.isError && toolId == "ai_scene_detection") {
+                    splitSelectedClipAtPlayhead()
+                    updatedClips = _editorState.value.clips
+                }
 
-            _editorState.value = _editorState.value.copy(
-                isAiProcessing = false,
-                clips = updatedClips,
-                beatMarkers = updatedBeats,
-                lastAiResult = result,
-                statusBannerMessage = result.summaryMessage
-            )
+                _editorState.value = _editorState.value.copy(
+                    isAiProcessing = false,
+                    clips = updatedClips,
+                    beatMarkers = updatedBeats,
+                    lastAiResult = result,
+                    statusBannerMessage = result.summaryMessage
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _editorState.value = _editorState.value.copy(isAiProcessing = false)
+                throw e
+            } catch (e: Exception) {
+                _editorState.value = _editorState.value.copy(
+                    isAiProcessing = false,
+                    statusBannerMessage = e.localizedMessage ?: "AI tool execution failed."
+                )
+            }
         }
     }
 

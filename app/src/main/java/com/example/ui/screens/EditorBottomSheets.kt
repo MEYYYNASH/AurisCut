@@ -1547,33 +1547,45 @@ private fun StickersAndKhmerBadgesToolSheet(viewModel: AurisCutViewModel) {
 }
 
 // ============================================================================
-// 14. AI & SMART STUDIO TOOLS SHEET (With Transparent Firebase Notice)
+// 14. AI & SMART STUDIO TOOLS SHEET (Firebase AI Logic + On-Device DSP)
 // ============================================================================
 @Composable
 private fun AiStudioToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel
 ) {
+    var aiPrompt by remember { mutableStateOf("") }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Transparent Notice per Firebase Decline policy
         Surface(
             color = AurisElevatedSurface,
             shape = RoundedCornerShape(12.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, AurisGoldAccent.copy(alpha = 0.6f))
+            border = androidx.compose.foundation.BorderStroke(1.dp, AurisCyanAccent.copy(alpha = 0.55f))
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "On-Device DSP Active • Cloud Gemini AI Notice",
+                    text = "Gemini 3.8 Flash (Firebase AI Logic) + On-Device DSP",
                     style = MaterialTheme.typography.labelLarge,
-                    color = AurisGoldAccent
+                    color = AurisCyanAccent
                 )
                 Text(
-                    text = "Beat Sync, Silence Removal, Scene Boundary Detection, and Audio Noise/Voice DSP run natively on-device. Cloud generative AI tools return labeled sample previews because Firebase AI Logic setup was declined.",
+                    text = "Cloud Gemini tools use Firebase AI Logic with App Check attestation (requires internet). Beat Sync, Silence Removal, Scene Cut Detection, and Audio DSP run locally on-device.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.LightGray
                 )
             }
         }
+
+        OutlinedTextField(
+            value = aiPrompt,
+            onValueChange = { aiPrompt = it },
+            label = { Text("Optional Video Topic / Editing Goal for Gemini") },
+            placeholder = { Text("e.g. Phnom Penh street food vlog or Angkor travel reel") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("ai_studio_prompt_input")
+        )
 
         if (state.isAiProcessing) {
             Row(
@@ -1582,7 +1594,37 @@ private fun AiStudioToolSheet(
                 modifier = Modifier.padding(8.dp)
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp), color = AurisCyanAccent)
-                Text("Running studio pipeline...", style = MaterialTheme.typography.bodyMedium)
+                Text("Running studio AI pipeline...", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        state.lastAiResult?.let { result ->
+            Surface(
+                color = if (result.isError) AurisRoseDanger.copy(alpha = 0.14f) else AurisSlateSurface,
+                shape = RoundedCornerShape(12.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (result.isError) AurisRoseDanger.copy(alpha = 0.7f) else AurisEmeraldSuccess.copy(alpha = 0.5f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "${result.title} • ${result.executionMode.badgeLabel}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (result.isError) AurisRoseDanger else AurisEmeraldSuccess,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = result.summaryMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White
+                    )
+                }
             }
         }
 
@@ -1598,6 +1640,7 @@ private fun AiStudioToolSheet(
             items(onDeviceTools) { (id, label) ->
                 Button(
                     onClick = { viewModel.executeAiTool(id, label) },
+                    enabled = !state.isAiProcessing,
                     colors = ButtonDefaults.buttonColors(containerColor = AurisEmeraldSuccess.copy(alpha = 0.22f), contentColor = Color.White)
                 ) {
                     Text(label)
@@ -1605,19 +1648,20 @@ private fun AiStudioToolSheet(
             }
         }
 
-        Text("Generative AI Tools (Sample Preview Mode — Requires Firebase AI Logic):", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
+        Text("Cloud Gemini AI Tools (Requires Internet):", style = MaterialTheme.typography.labelLarge, color = AurisCyanAccent)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val cloudTools = listOf(
                 "ai_auto_captions" to "AI Auto Captions (Khmer/EN)",
-                "ai_bg_removal" to "AI Background Removal",
-                "ai_upscale" to "AI 4K Video Upscaling",
-                "ai_reframe" to "AI Auto Reframe 9:16",
-                "ai_face_blur" to "AI Privacy Face Blur",
-                "ai_object_removal" to "AI Object Eraser"
+                "ai_bg_removal" to "AI Background Removal Plan",
+                "ai_upscale" to "AI Enhancement & Upscale Plan",
+                "ai_reframe" to "AI Auto Reframe 9:16 Plan",
+                "ai_face_blur" to "AI Privacy & Motion Guide",
+                "ai_title_ideas" to "AI Viral Hook & Title Ideas"
             )
             items(cloudTools) { (id, label) ->
                 OutlinedButton(
-                    onClick = { viewModel.executeAiTool(id, label) }
+                    onClick = { viewModel.executeAiTool(id, label, aiPrompt) },
+                    enabled = !state.isAiProcessing
                 ) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = AurisCyanAccent, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
