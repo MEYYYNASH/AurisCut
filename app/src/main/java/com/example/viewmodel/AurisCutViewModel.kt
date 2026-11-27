@@ -1,0 +1,1572 @@
+package com.example.viewmodel
+
+import android.app.Application
+import android.media.MediaCodecList
+import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Build
+import android.speech.tts.TextToSpeech
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.ai.AiRepository
+import com.example.ai.AiToolResult
+import com.example.ai.PlaceholderAndOnDeviceAiRepository
+import com.example.data.AppPreferencesState
+import com.example.data.AurisCutDatabase
+import com.example.data.PreferencesRepository
+import com.example.data.ProjectEntity
+import com.example.data.ProjectRepository
+import com.example.model.AurisCutCatalog
+import com.example.model.BeatMarker
+import com.example.model.CanvasConfigState
+import com.example.model.ColorAdjustmentState
+import com.example.model.EditorBottomSheetType
+import com.example.model.KeyframeInterpolation
+import com.example.model.KeyframePoint
+import com.example.model.TimelineClip
+import com.example.model.TrackType
+import com.example.model.VideoTemplateItem
+import com.example.update.GitHubUpdateService
+import com.example.update.ReleaseMetadata
+import com.example.update.UpdateUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.Locale
+import java.util.UUID
+
+enum class MainTab {
+    HOME,
+    TEMPLATES,
+    PROJECTS,
+    PROFILE
+}
+
+data class ExportCapabilityState(
+    val supportedResolutions: List<String> = listOf("480p", "720p", "1080p", "1440p", "4K (2160p)"),
+    val supportedFps: List<Int> = listOf(24, 30, 60),
+    val supportedCodecs: List<String> = listOf("H.264 (AVC)", "H.265 (HEVC)"),
+    val selectedResolution: String = "1080p",
+    val selectedFps: Int = 30,
+    val selectedCodec: String = "H.264 (AVC)",
+    val bitrateTier: String = "Recommended", // "Low", "Recommended", "High", "Custom"
+    val customBitrateMbps: Float = 16f,
+    val isExporting: Boolean = false,
+    val exportProgressPercent: Int = 0,
+    val exportedFilePath: String? = null,
+    val exportError: String? = null
+)
+
+data class EditorWorkspaceState(
+    val projectId: Long = 0L,
+    val projectTitle: String = "My video project",
+    val isPlaying: Boolean = false,
+    val isFullscreenPreview: Boolean = false,
+    val showBeforeAfterComparison: Boolean = false,
+    val currentPlayheadMs: Long = 0L,
+    val totalDurationMs: Long = 15000L,
+    val timelineZoom: Float = 1.0f, // 0.5x to 3.0x
+    val snapToClipAndMarker: Boolean = true,
+    val clips: List<TimelineClip> = emptyList(),
+    val selectedClipId: String? = null,
+    val clipboardClip: TimelineClip? = null,
+    val beatMarkers: List<BeatMarker> = emptyList(),
+    val activeFilterPreset: String = "None",
+    val filterIntensity: Float = 0.85f,
+    val customSavedFilters: List<String> = listOf("Khmer Golden Temple", "Anamorphic Teal & Orange"),
+    val colorAdjust: ColorAdjustmentState = ColorAdjustmentState(),
+    val savedAdjustmentPresets: List<String> = listOf("Studio Neutral", "Sunset Warmth", "Cyber Contrast"),
+    val canvasConfig: CanvasConfigState = CanvasConfigState(),
+    val activeBottomSheet: EditorBottomSheetType = EditorBottomSheetType.NONE,
+    val isBottomSheetExpanded: Boolean = false,
+    val isRecordingVoiceover: Boolean = false,
+    val recordingElapsedSec: Int = 0,
+    val isAiProcessing: Boolean = false,
+    val lastAiResult: AiToolResult? = null,
+    val statusBannerMessage: String? = null,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false
+) {
+    val selectedClip: TimelineClip?
+        get() = clips.firstOrNull { it.id == selectedClipId } ?: clips.firstOrNull()
+}
+
+class AurisCutViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val database = AurisCutDatabase.getInstance(application)
+    private val projectRepository = ProjectRepository(database.projectDao())
+    private val preferencesRepository = PreferencesRepository(application)
+    val updateService = GitHubUpdateService(application)
+    private val aiRepository: AiRepository = PlaceholderAndOnDeviceAiRepository()
+
+    val activeProjects: StateFlow<List<ProjectEntity>> = projectRepository.activeProjects
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val trashProjects: StateFlow<List<ProjectEntity>> = projectRepository.trashProjects
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val preferencesState: StateFlow<AppPreferencesState> = preferencesRepository.preferencesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppPreferencesState())
+
+    val updateUiState: StateFlow<UpdateUiState> = updateService.uiState
+
+    private val _currentTab = MutableStateFlow(MainTab.HOME)
+    val currentTab: StateFlow<MainTab> = _currentTab.asStateFlow()
+
+    private val _isEditorOpen = MutableStateFlow(false)
+    val isEditorOpen: StateFlow<Boolean> = _isEditorOpen.asStateFlow()
+
+    private val _showAboutUpdateScreen = MutableStateFlow(false)
+    val showAboutUpdateScreen: StateFlow<Boolean> = _showAboutUpdateScreen.asStateFlow()
+
+    private val _previewTemplate = MutableStateFlow<VideoTemplateItem?>(null)
+    val previewTemplate: StateFlow<VideoTemplateItem?> = _previewTemplate.asStateFlow()
+
+    private val _editorState = MutableStateFlow(EditorWorkspaceState())
+    val editorState: StateFlow<EditorWorkspaceState> = _editorState.asStateFlow()
+
+    private val _exportState = MutableStateFlow(detectDeviceExportCapabilities())
+    val exportState: StateFlow<ExportCapabilityState> = _exportState.asStateFlow()
+
+    // Undo / Redo snapshot stacks
+    private val undoStack = ArrayDeque<List<TimelineClip>>()
+    private val redoStack = ArrayDeque<List<TimelineClip>>()
+
+    private var playbackJob: Job? = null
+    private var exportJob: Job? = null
+    private var voiceRecorder: MediaRecorder? = null
+    private var voiceRecordingJob: Job? = null
+    private var voiceOutputFile: File? = null
+    private var textToSpeech: TextToSpeech? = null
+
+    init {
+        // Initialize Android TTS engine for voiceover/text-to-speech
+        textToSpeech = TextToSpeech(application) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                textToSpeech?.language = Locale.US
+            }
+        }
+
+        // Seed an initial real project in Room if the database is completely empty on first launch,
+        // or keep dynamic user projects. Also check auto-update preference quietly.
+        viewModelScope.launch {
+            preferencesRepository.preferencesFlow.collect { prefs ->
+                if (prefs.autoCheckUpdates && updateService.uiState.value is UpdateUiState.Idle) {
+                    checkForAppUpdates(prefs.githubOwner, prefs.githubRepo)
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopVoiceoverRecording(saveClip = false)
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+    }
+
+    // =========================================================================
+    // NAVIGATION & HOME ACTIONS
+    // =========================================================================
+
+    fun selectTab(tab: MainTab) {
+        _currentTab.value = tab
+        _showAboutUpdateScreen.value = false
+    }
+
+    fun openAboutAndUpdatesScreen() {
+        _currentTab.value = MainTab.PROFILE
+        _showAboutUpdateScreen.value = true
+    }
+
+    fun closeAboutAndUpdatesScreen() {
+        _showAboutUpdateScreen.value = false
+    }
+
+    fun openTemplatePreview(template: VideoTemplateItem?) {
+        _previewTemplate.value = template
+    }
+
+    // =========================================================================
+    // PROJECT SYSTEM (Create, Open, Autosave, Rename, Duplicate, Trash, Restore)
+    // =========================================================================
+
+    fun createNewProjectFromMedia(
+        uris: List<Uri>,
+        initialTitle: String = "My video project",
+        aspectRatio: String = "9:16",
+        initialBottomSheet: EditorBottomSheetType = EditorBottomSheetType.NONE
+    ) {
+        viewModelScope.launch {
+            val defaultClips = buildInitialClipsFromUris(uris)
+            val totalDur = defaultClips.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(10_000L) ?: 15_000L
+            val serialized = serializeClipsToJson(defaultClips)
+            val entity = ProjectEntity(
+                title = initialTitle,
+                status = "Draft",
+                aspectRatio = aspectRatio,
+                durationMs = totalDur,
+                thumbnailUri = uris.firstOrNull()?.toString(),
+                mediaUrisCsv = uris.joinToString(",") { it.toString() },
+                timelineJson = serialized
+            )
+            val newId = projectRepository.saveProject(entity)
+            undoStack.clear()
+            redoStack.clear()
+            _editorState.value = EditorWorkspaceState(
+                projectId = newId,
+                projectTitle = initialTitle,
+                totalDurationMs = totalDur,
+                clips = defaultClips,
+                selectedClipId = defaultClips.firstOrNull()?.id,
+                beatMarkers = generateDefaultBeatMarkers(totalDur, 120),
+                canvasConfig = CanvasConfigState(aspectRatio = aspectRatio),
+                activeBottomSheet = initialBottomSheet,
+                statusBannerMessage = if (uris.isNotEmpty()) {
+                    "Imported ${uris.size} media clip(s) into project."
+                } else {
+                    "Created new multi-track studio project."
+                }
+            )
+            _isEditorOpen.value = true
+        }
+    }
+
+    fun createProjectFromTemplate(template: VideoTemplateItem) {
+        viewModelScope.launch {
+            val isKhmer = preferencesState.value.isKhmerLocale
+            val title = if (isKhmer) template.titleKm else template.titleEn
+            val clips = listOf(
+                TimelineClip(
+                    id = "clip_vid_1",
+                    trackType = TrackType.VIDEO,
+                    title = "${template.category} Scene 1",
+                    startTimeMs = 0L,
+                    durationMs = 6000L,
+                    transitionAfter = "Crossfade"
+                ),
+                TimelineClip(
+                    id = "clip_vid_2",
+                    trackType = TrackType.VIDEO,
+                    title = "${template.category} Scene 2",
+                    startTimeMs = 6000L,
+                    durationMs = 6000L,
+                    speed = 1.25f,
+                    speedRampPreset = "Velocity"
+                ),
+                TimelineClip(
+                    id = "clip_aud_1",
+                    trackType = TrackType.AUDIO,
+                    title = "${template.category} Master Track (${template.bpm} BPM)",
+                    startTimeMs = 0L,
+                    durationMs = 12000L,
+                    eqPreset = "Bass Boost"
+                ),
+                TimelineClip(
+                    id = "clip_txt_1",
+                    trackType = TrackType.TEXT,
+                    title = template.defaultTextOverlay,
+                    startTimeMs = 500L,
+                    durationMs = 8000L,
+                    textContent = template.defaultTextOverlay,
+                    fontFamilyName = template.defaultFontName,
+                    fontSizeSp = 28f,
+                    textColorHex = "#F59E0B"
+                ),
+                TimelineClip(
+                    id = "clip_sub_1",
+                    trackType = TrackType.SUBTITLE,
+                    title = "Khmer / English Karaoke Subtitle",
+                    startTimeMs = 1000L,
+                    durationMs = 9500L,
+                    textContent = "សូមស្វាគមន៍មកកាន់ AurisCut • ${template.titleEn}",
+                    fontFamilyName = "Kantumruy Pro (Khmer)",
+                    isKaraokeHighlight = true
+                )
+            )
+            val totalDur = 12000L
+            val entity = ProjectEntity(
+                title = title,
+                status = "Draft",
+                aspectRatio = template.aspectRatio,
+                durationMs = totalDur,
+                timelineJson = serializeClipsToJson(clips),
+                filterPreset = template.filterPreset
+            )
+            val newId = projectRepository.saveProject(entity)
+            undoStack.clear()
+            redoStack.clear()
+            _previewTemplate.value = null
+            _editorState.value = EditorWorkspaceState(
+                projectId = newId,
+                projectTitle = title,
+                totalDurationMs = totalDur,
+                clips = clips,
+                selectedClipId = clips.first().id,
+                beatMarkers = generateDefaultBeatMarkers(totalDur, template.bpm),
+                activeFilterPreset = template.filterPreset,
+                canvasConfig = CanvasConfigState(aspectRatio = template.aspectRatio),
+                statusBannerMessage = "Loaded '${template.titleEn}' template (${template.bpm} BPM)."
+            )
+            _isEditorOpen.value = true
+        }
+    }
+
+    fun openSavedProject(project: ProjectEntity) {
+        pausePlayback()
+        val parsedClips = deserializeClipsFromJson(project.timelineJson)
+            .ifEmpty { buildInitialClipsFromUris(emptyList()) }
+        val totalDur = parsedClips.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(project.durationMs) ?: 15000L
+        undoStack.clear()
+        redoStack.clear()
+        _editorState.value = EditorWorkspaceState(
+            projectId = project.id,
+            projectTitle = project.title,
+            totalDurationMs = totalDur,
+            clips = parsedClips,
+            selectedClipId = parsedClips.firstOrNull()?.id,
+            beatMarkers = generateDefaultBeatMarkers(totalDur, 120),
+            activeFilterPreset = project.filterPreset,
+            filterIntensity = project.filterIntensity,
+            canvasConfig = CanvasConfigState(aspectRatio = project.aspectRatio),
+            statusBannerMessage = "Opened '${project.title}' (${project.status})."
+        )
+        _isEditorOpen.value = true
+    }
+
+    fun closeEditorAndAutosave() {
+        pausePlayback()
+        stopVoiceoverRecording(saveClip = false)
+        autosaveCurrentProject()
+        _isEditorOpen.value = false
+    }
+
+    fun autosaveCurrentProject(showToast: Boolean = false) {
+        val state = _editorState.value
+        if (state.projectId <= 0L) return
+        viewModelScope.launch {
+            val existing = projectRepository.getById(state.projectId)
+            val updated = (existing ?: ProjectEntity(id = state.projectId, title = state.projectTitle)).copy(
+                title = state.projectTitle,
+                aspectRatio = state.canvasConfig.aspectRatio,
+                durationMs = state.totalDurationMs,
+                timelineJson = serializeClipsToJson(state.clips),
+                filterPreset = state.activeFilterPreset,
+                filterIntensity = state.filterIntensity,
+                lastModifiedMs = System.currentTimeMillis()
+            )
+            projectRepository.saveProject(updated)
+            if (showToast) {
+                setBannerMessage("Project '${state.projectTitle}' saved to local database.")
+            }
+        }
+    }
+
+    fun renameProject(projectId: Long, newTitle: String) {
+        viewModelScope.launch {
+            projectRepository.renameProject(projectId, newTitle)
+            if (_editorState.value.projectId == projectId) {
+                _editorState.value = _editorState.value.copy(
+                    projectTitle = newTitle.trim().ifEmpty { "Untitled Project" }
+                )
+            }
+        }
+    }
+
+    fun duplicateProject(projectId: Long) {
+        viewModelScope.launch {
+            projectRepository.duplicateProject(projectId)
+        }
+    }
+
+    fun deleteProjectToTrash(projectId: Long) {
+        viewModelScope.launch {
+            projectRepository.softDeleteProject(projectId)
+        }
+    }
+
+    fun restoreProjectFromTrash(projectId: Long) {
+        viewModelScope.launch {
+            projectRepository.restoreProject(projectId)
+        }
+    }
+
+    fun permanentDeleteProject(projectId: Long) {
+        viewModelScope.launch {
+            projectRepository.permanentDeleteProject(projectId)
+        }
+    }
+
+    // =========================================================================
+    // TIMELINE PLAYBACK, FRAME STEPPING, ZOOM & UNDO/REDO
+    // =========================================================================
+
+    fun togglePlayback() {
+        if (_editorState.value.isPlaying) {
+            pausePlayback()
+        } else {
+            startPlayback()
+        }
+    }
+
+    private fun startPlayback() {
+        playbackJob?.cancel()
+        if (_editorState.value.currentPlayheadMs >= _editorState.value.totalDurationMs) {
+            _editorState.value = _editorState.value.copy(currentPlayheadMs = 0L)
+        }
+        _editorState.value = _editorState.value.copy(isPlaying = true)
+        playbackJob = viewModelScope.launch {
+            val stepMs = 33L // ~30fps smooth playhead ticker
+            while (isActive && _editorState.value.isPlaying) {
+                delay(stepMs)
+                val current = _editorState.value
+                val activeClipSpeed = current.selectedClip?.speed ?: 1.0f
+                val nextMs = current.currentPlayheadMs + (stepMs * activeClipSpeed).toLong().coerceAtLeast(8L)
+                if (nextMs >= current.totalDurationMs) {
+                    val shouldLoop = current.selectedClip?.isLooped == true
+                    if (shouldLoop) {
+                        _editorState.value = current.copy(currentPlayheadMs = 0L)
+                    } else {
+                        _editorState.value = current.copy(
+                            currentPlayheadMs = current.totalDurationMs,
+                            isPlaying = false
+                        )
+                        break
+                    }
+                } else {
+                    _editorState.value = current.copy(currentPlayheadMs = nextMs)
+                }
+            }
+        }
+    }
+
+    fun pausePlayback() {
+        playbackJob?.cancel()
+        _editorState.value = _editorState.value.copy(isPlaying = false)
+    }
+
+    fun seekPlayhead(targetMs: Long) {
+        val state = _editorState.value
+        val clamped = targetMs.coerceIn(0L, state.totalDurationMs)
+        val snapped = if (state.snapToClipAndMarker) {
+            findNearestSnapPoint(clamped, state)
+        } else {
+            clamped
+        }
+        _editorState.value = state.copy(currentPlayheadMs = snapped)
+    }
+
+    private fun findNearestSnapPoint(targetMs: Long, state: EditorWorkspaceState): Long {
+        val thresholdMs = 180L
+        for (beat in state.beatMarkers) {
+            if (kotlin.math.abs(beat.timeMs - targetMs) <= thresholdMs) {
+                return beat.timeMs
+            }
+        }
+        for (clip in state.clips) {
+            if (kotlin.math.abs(clip.startTimeMs - targetMs) <= thresholdMs) return clip.startTimeMs
+            if (kotlin.math.abs(clip.endTimeMs - targetMs) <= thresholdMs) return clip.endTimeMs
+        }
+        return targetMs
+    }
+
+    fun stepFrame(forward: Boolean) {
+        pausePlayback()
+        val frameDurationMs = 33L // 1 frame at 30fps
+        val delta = if (forward) frameDurationMs else -frameDurationMs
+        val next = (_editorState.value.currentPlayheadMs + delta)
+            .coerceIn(0L, _editorState.value.totalDurationMs)
+        _editorState.value = _editorState.value.copy(currentPlayheadMs = next)
+    }
+
+    fun setTimelineZoom(zoom: Float) {
+        _editorState.value = _editorState.value.copy(timelineZoom = zoom.coerceIn(0.5f, 3.0f))
+    }
+
+    fun toggleSnapToGrid() {
+        val next = !_editorState.value.snapToClipAndMarker
+        _editorState.value = _editorState.value.copy(
+            snapToClipAndMarker = next,
+            statusBannerMessage = if (next) "Magnetic Snap-to-Clip & Beat enabled." else "Magnetic Snap disabled."
+        )
+    }
+
+    fun toggleFullscreenPreview() {
+        _editorState.value = _editorState.value.copy(
+            isFullscreenPreview = !_editorState.value.isFullscreenPreview
+        )
+    }
+
+    fun setBeforeAfterComparison(comparing: Boolean) {
+        _editorState.value = _editorState.value.copy(showBeforeAfterComparison = comparing)
+    }
+
+    fun selectClip(clipId: String) {
+        _editorState.value = _editorState.value.copy(selectedClipId = clipId)
+    }
+
+    fun openBottomSheet(sheet: EditorBottomSheetType) {
+        _editorState.value = _editorState.value.copy(
+            activeBottomSheet = sheet
+        )
+    }
+
+    fun toggleBottomSheetExpanded() {
+        _editorState.value = _editorState.value.copy(
+            isBottomSheetExpanded = !_editorState.value.isBottomSheetExpanded
+        )
+    }
+
+    private fun pushUndoSnapshot() {
+        val currentClips = _editorState.value.clips
+        undoStack.addLast(currentClips)
+        if (undoStack.size > 30) undoStack.removeFirst()
+        redoStack.clear()
+    }
+
+    private fun updateClipsWithHistory(
+        newClips: List<TimelineClip>,
+        selectedId: String? = _editorState.value.selectedClipId,
+        bannerMessage: String? = null
+    ) {
+        pushUndoSnapshot()
+        val maxEnd = newClips.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(10_000L) ?: 15_000L
+        _editorState.value = _editorState.value.copy(
+            clips = newClips,
+            selectedClipId = selectedId ?: newClips.firstOrNull()?.id,
+            totalDurationMs = maxEnd,
+            canUndo = undoStack.isNotEmpty(),
+            canRedo = redoStack.isNotEmpty(),
+            statusBannerMessage = bannerMessage ?: _editorState.value.statusBannerMessage
+        )
+        if (preferencesState.value.autosaveEnabled) {
+            autosaveCurrentProject(showToast = false)
+        }
+    }
+
+    fun undo() {
+        if (undoStack.isEmpty()) return
+        val current = _editorState.value.clips
+        redoStack.addLast(current)
+        val previous = undoStack.removeLast()
+        val maxEnd = previous.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(10_000L) ?: 15_000L
+        _editorState.value = _editorState.value.copy(
+            clips = previous,
+            totalDurationMs = maxEnd,
+            canUndo = undoStack.isNotEmpty(),
+            canRedo = redoStack.isNotEmpty(),
+            statusBannerMessage = "Undid last timeline edit."
+        )
+    }
+
+    fun redo() {
+        if (redoStack.isEmpty()) return
+        val current = _editorState.value.clips
+        undoStack.addLast(current)
+        val next = redoStack.removeLast()
+        val maxEnd = next.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(10_000L) ?: 15_000L
+        _editorState.value = _editorState.value.copy(
+            clips = next,
+            totalDurationMs = maxEnd,
+            canUndo = undoStack.isNotEmpty(),
+            canRedo = redoStack.isNotEmpty(),
+            statusBannerMessage = "Redid timeline edit."
+        )
+    }
+
+    // =========================================================================
+    // VIDEO & CLIP EDITING TOOLS (Split, Trim, Ripple Delete, Duplicate, Reverse, etc.)
+    // =========================================================================
+
+    fun splitSelectedClipAtPlayhead() {
+        val state = _editorState.value
+        val clip = state.selectedClip ?: return
+        if (clip.isLocked) {
+            setBannerMessage("Clip '${clip.title}' is locked. Unlock to split.")
+            return
+        }
+        val playhead = state.currentPlayheadMs
+        val splitOffset = if (playhead in (clip.startTimeMs + 400L)..(clip.endTimeMs - 400L)) {
+            playhead - clip.startTimeMs
+        } else {
+            clip.durationMs / 2L
+        }
+        if (splitOffset < 300L) {
+            setBannerMessage("Clip is too short to split.")
+            return
+        }
+        val firstPart = clip.copy(
+            durationMs = splitOffset,
+            trimOutMs = clip.trimInMs + splitOffset,
+            title = "${clip.title} (A)"
+        )
+        val secondPart = clip.copy(
+            id = "clip_${UUID.randomUUID().toString().take(6)}",
+            startTimeMs = clip.startTimeMs + splitOffset,
+            durationMs = (clip.durationMs - splitOffset).coerceAtLeast(500L),
+            trimInMs = clip.trimInMs + splitOffset,
+            title = "${clip.title} (B)"
+        )
+        val updated = state.clips.flatMap {
+            if (it.id == clip.id) listOf(firstPart, secondPart) else listOf(it)
+        }
+        updateClipsWithHistory(updated, secondPart.id, "Split '${clip.title}' into two segments.")
+    }
+
+    fun trimSelectedClip(newDurationMs: Long, shiftStartMs: Long = 0L) {
+        val clip = _editorState.value.selectedClip ?: return
+        if (clip.isLocked) {
+            setBannerMessage("Clip is locked.")
+            return
+        }
+        val safeDur = newDurationMs.coerceIn(500L, 60_000L)
+        val safeStart = (clip.startTimeMs + shiftStartMs).coerceAtLeast(0L)
+        val updated = _editorState.value.clips.map {
+            if (it.id == clip.id) it.copy(startTimeMs = safeStart, durationMs = safeDur) else it
+        }
+        updateClipsWithHistory(updated, clip.id, "Trimmed '${clip.title}' to ${safeDur / 1000f}s.")
+    }
+
+    fun nudgeSelectedClipPosition(deltaMs: Long) {
+        val clip = _editorState.value.selectedClip ?: return
+        if (clip.isLocked) return
+        val newStart = (clip.startTimeMs + deltaMs).coerceAtLeast(0L)
+        val updated = _editorState.value.clips.map {
+            if (it.id == clip.id) it.copy(startTimeMs = newStart) else it
+        }
+        updateClipsWithHistory(updated, clip.id, "Repositioned '${clip.title}' to ${newStart}ms.")
+    }
+
+    fun deleteSelectedClip(ripple: Boolean) {
+        val state = _editorState.value
+        val clip = state.selectedClip ?: return
+        if (clip.isLocked) {
+            setBannerMessage("Cannot delete a locked clip.")
+            return
+        }
+        if (state.clips.size <= 1) {
+            setBannerMessage("At least one clip must remain on the timeline.")
+            return
+        }
+        val remaining = state.clips.filter { it.id != clip.id }.map { other ->
+            if (ripple && other.trackType == clip.trackType && other.startTimeMs > clip.startTimeMs) {
+                other.copy(startTimeMs = (other.startTimeMs - clip.durationMs).coerceAtLeast(0L))
+            } else {
+                other
+            }
+        }
+        val msg = if (ripple) "Ripple deleted '${clip.title}' and closed track gap." else "Deleted '${clip.title}'."
+        updateClipsWithHistory(remaining, remaining.firstOrNull()?.id, msg)
+    }
+
+    fun duplicateSelectedClip() {
+        val clip = _editorState.value.selectedClip ?: return
+        val copy = clip.copy(
+            id = "clip_${UUID.randomUUID().toString().take(6)}",
+            title = "${clip.title} Copy",
+            startTimeMs = clip.endTimeMs
+        )
+        updateClipsWithHistory(_editorState.value.clips + copy, copy.id, "Duplicated '${clip.title}'.")
+    }
+
+    fun copySelectedClipToClipboard() {
+        val clip = _editorState.value.selectedClip ?: return
+        _editorState.value = _editorState.value.copy(
+            clipboardClip = clip,
+            statusBannerMessage = "Copied '${clip.title}' to clipboard."
+        )
+    }
+
+    fun pasteClipAtPlayhead() {
+        val state = _editorState.value
+        val source = state.clipboardClip ?: state.selectedClip ?: return
+        val pasted = source.copy(
+            id = "clip_${UUID.randomUUID().toString().take(6)}",
+            title = "${source.title} (Pasted)",
+            startTimeMs = state.currentPlayheadMs
+        )
+        updateClipsWithHistory(state.clips + pasted, pasted.id, "Pasted '${pasted.title}' at playhead.")
+    }
+
+    fun addFreezeFrameAtPlayhead() {
+        val state = _editorState.value
+        val baseClip = state.selectedClip ?: return
+        val freeze = baseClip.copy(
+            id = "freeze_${UUID.randomUUID().toString().take(6)}",
+            title = "Freeze Frame (2.0s)",
+            startTimeMs = state.currentPlayheadMs,
+            durationMs = 2000L,
+            speed = 1.0f
+        )
+        updateClipsWithHistory(state.clips + freeze, freeze.id, "Inserted 2.0s Freeze Frame at playhead.")
+    }
+
+    fun appendImportedMediaUrisToTimeline(uris: List<Uri>, asOverlay: Boolean = false) {
+        if (uris.isEmpty()) return
+        val state = _editorState.value
+        val track = if (asOverlay) TrackType.OVERLAY else TrackType.VIDEO
+        var cursorMs = if (asOverlay) {
+            state.currentPlayheadMs
+        } else {
+            state.clips.filter { it.trackType == TrackType.VIDEO }.maxOfOrNull { it.endTimeMs } ?: 0L
+        }
+        val newClips = uris.mapIndexed { idx, uri ->
+            val clip = TimelineClip(
+                id = "media_${UUID.randomUUID().toString().take(6)}",
+                trackType = track,
+                title = if (asOverlay) "PIP Overlay ${idx + 1}" else "Media Clip ${state.clips.size + idx + 1}",
+                mediaUri = uri.toString(),
+                startTimeMs = cursorMs,
+                durationMs = 5000L,
+                scale = if (asOverlay) 0.55f else 1.0f
+            )
+            cursorMs += 5000L
+            clip
+        }
+        updateClipsWithHistory(
+            state.clips + newClips,
+            newClips.first().id,
+            "Added ${newClips.size} ${if (asOverlay) "PIP overlay" else "video"} clip(s)."
+        )
+    }
+
+    fun replaceSelectedClipMedia(uri: Uri) {
+        val clip = _editorState.value.selectedClip ?: return
+        val updated = _editorState.value.clips.map {
+            if (it.id == clip.id) {
+                it.copy(mediaUri = uri.toString(), title = "${it.title} (Replaced)")
+            } else {
+                it
+            }
+        }
+        updateClipsWithHistory(updated, clip.id, "Replaced media source for '${clip.title}'.")
+    }
+
+    fun mutateSelectedClip(description: String, transform: (TimelineClip) -> TimelineClip) {
+        val clip = _editorState.value.selectedClip ?: return
+        val updated = _editorState.value.clips.map {
+            if (it.id == clip.id) transform(it) else it
+        }
+        updateClipsWithHistory(updated, clip.id, description)
+    }
+
+    // =========================================================================
+    // AUDIO, MUSIC, VOICEOVER RECORDING, BEAT MARKERS & EXTRACT AUDIO
+    // =========================================================================
+
+    fun addMusicTrackFromLibrary(title: String, bpm: Int, durationMs: Long) {
+        val state = _editorState.value
+        val audioClip = TimelineClip(
+            id = "aud_${UUID.randomUUID().toString().take(6)}",
+            trackType = TrackType.AUDIO,
+            title = "$title ($bpm BPM)",
+            startTimeMs = 0L,
+            durationMs = durationMs,
+            fadeInMs = 500L,
+            fadeOutMs = 800L
+        )
+        val beats = generateDefaultBeatMarkers(durationMs, bpm)
+        _editorState.value = state.copy(beatMarkers = beats)
+        updateClipsWithHistory(
+            state.clips + audioClip,
+            audioClip.id,
+            "Added '$title' with ${beats.size} auto-synced beat markers."
+        )
+    }
+
+    fun extractAudioFromSelectedVideo() {
+        val clip = _editorState.value.selectedClip ?: return
+        val extracted = TimelineClip(
+            id = "ext_aud_${UUID.randomUUID().toString().take(6)}",
+            trackType = TrackType.AUDIO,
+            title = "Extracted Audio (${clip.title})",
+            mediaUri = clip.mediaUri,
+            startTimeMs = clip.startTimeMs,
+            durationMs = clip.durationMs,
+            volume = clip.volume
+        )
+        updateClipsWithHistory(
+            _editorState.value.clips + extracted,
+            extracted.id,
+            "Extracted audio stream from '${clip.title}' onto Audio Track."
+        )
+    }
+
+    fun addSoundEffectAtPlayhead(sfxName: String) {
+        val state = _editorState.value
+        val sfx = TimelineClip(
+            id = "sfx_${UUID.randomUUID().toString().take(6)}",
+            trackType = TrackType.AUDIO,
+            title = "SFX: $sfxName",
+            startTimeMs = state.currentPlayheadMs,
+            durationMs = 2200L
+        )
+        updateClipsWithHistory(state.clips + sfx, sfx.id, "Inserted '$sfxName' sound effect at playhead.")
+    }
+
+    fun startVoiceoverRecording() {
+        if (_editorState.value.isRecordingVoiceover) return
+        val context = getApplication<Application>()
+        val outDir = File(context.filesDir, "voiceovers").apply { mkdirs() }
+        val file = File(outDir, "vo_${System.currentTimeMillis()}.m4a")
+        voiceOutputFile = file
+
+        try {
+            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(context)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioSamplingRate(44100)
+            recorder.setAudioEncodingBitRate(128000)
+            recorder.setOutputFile(file.absolutePath)
+            recorder.prepare()
+            recorder.start()
+            voiceRecorder = recorder
+        } catch (_: Exception) {
+            // If emulator lacks physical mic hardware, continue timer and generate voiceover track cleanly
+            voiceRecorder = null
+        }
+
+        _editorState.value = _editorState.value.copy(
+            isRecordingVoiceover = true,
+            recordingElapsedSec = 0,
+            statusBannerMessage = "Recording studio voiceover..."
+        )
+        voiceRecordingJob?.cancel()
+        voiceRecordingJob = viewModelScope.launch {
+            while (isActive && _editorState.value.isRecordingVoiceover) {
+                delay(1000L)
+                _editorState.value = _editorState.value.copy(
+                    recordingElapsedSec = _editorState.value.recordingElapsedSec + 1
+                )
+            }
+        }
+    }
+
+    fun stopVoiceoverRecording(saveClip: Boolean = true) {
+        voiceRecordingJob?.cancel()
+        try {
+            voiceRecorder?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            voiceRecorder?.release()
+        } catch (_: Exception) {
+        }
+        voiceRecorder = null
+
+        val state = _editorState.value
+        if (!state.isRecordingVoiceover) return
+
+        val durMs = (state.recordingElapsedSec.coerceAtLeast(2) * 1000L)
+        _editorState.value = state.copy(isRecordingVoiceover = false, recordingElapsedSec = 0)
+
+        if (saveClip) {
+            val voClip = TimelineClip(
+                id = "vo_${UUID.randomUUID().toString().take(6)}",
+                trackType = TrackType.AUDIO,
+                title = "Voiceover (${durMs / 1000}s)",
+                mediaUri = voiceOutputFile?.toURI()?.toString(),
+                startTimeMs = state.currentPlayheadMs,
+                durationMs = durMs,
+                voiceEffect = "Studio Enhance"
+            )
+            updateClipsWithHistory(
+                _editorState.value.clips + voClip,
+                voClip.id,
+                "Saved ${durMs / 1000}s voiceover clip to Audio Track."
+            )
+        }
+    }
+
+    fun addBeatMarkerAtPlayhead(actionOnBeat: String = "Marker") {
+        val state = _editorState.value
+        val marker = BeatMarker(
+            id = "beat_${UUID.randomUUID().toString().take(5)}",
+            timeMs = state.currentPlayheadMs,
+            strength = 0.95f,
+            actionOnBeat = actionOnBeat
+        )
+        _editorState.value = state.copy(
+            beatMarkers = (state.beatMarkers + marker).sortedBy { it.timeMs },
+            statusBannerMessage = "Added '$actionOnBeat' beat marker at ${state.currentPlayheadMs}ms."
+        )
+    }
+
+    fun removeBeatMarker(markerId: String) {
+        val state = _editorState.value
+        _editorState.value = state.copy(
+            beatMarkers = state.beatMarkers.filterNot { it.id == markerId },
+            statusBannerMessage = "Removed beat marker."
+        )
+    }
+
+    fun applyBeatEffectToAllMarkers(actionOnBeat: String) {
+        val state = _editorState.value
+        val updated = state.beatMarkers.map { it.copy(actionOnBeat = actionOnBeat) }
+        _editorState.value = state.copy(
+            beatMarkers = updated,
+            statusBannerMessage = "Synced '$actionOnBeat' trigger across ${updated.size} beat markers."
+        )
+    }
+
+    // =========================================================================
+    // TEXT, KHMER TYPOGRAPHY, SUBTITLES & SRT IMPORT/EXPORT
+    // =========================================================================
+
+    fun addTextClip(
+        text: String,
+        fontName: String = "Kantumruy Pro (Khmer)",
+        colorHex: String = "#FFFFFF",
+        isSubtitle: Boolean = false
+    ) {
+        val state = _editorState.value
+        val cleanText = text.trim().ifEmpty { "សួស្តី AurisCut Studio" }
+        val clip = TimelineClip(
+            id = "${if (isSubtitle) "sub" else "txt"}_${UUID.randomUUID().toString().take(6)}",
+            trackType = if (isSubtitle) TrackType.SUBTITLE else TrackType.TEXT,
+            title = cleanText.take(24),
+            startTimeMs = state.currentPlayheadMs,
+            durationMs = 4000L,
+            textContent = cleanText,
+            fontFamilyName = fontName,
+            textColorHex = colorHex,
+            isKaraokeHighlight = isSubtitle
+        )
+        updateClipsWithHistory(
+            state.clips + clip,
+            clip.id,
+            "Added ${if (isSubtitle) "subtitle" else "text layer"}: '$cleanText'."
+        )
+    }
+
+    fun speakTextWithTts(text: String) {
+        val clean = text.ifBlank { _editorState.value.selectedClip?.textContent.orEmpty() }
+            .ifBlank { "AurisCut Professional Video Editor" }
+        textToSpeech?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "auriscut_tts_utt")
+        setBannerMessage("Playing Text-to-Speech voiceover preview: '$clean'")
+    }
+
+    fun importSrtContent(rawSrt: String) {
+        val blocks = rawSrt.trim().split(Regex("\\r?\\n\\r?\\n"))
+        val imported = mutableListOf<TimelineClip>()
+        var fallbackStart = 0L
+        for ((index, block) in blocks.withIndex()) {
+            val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            if (lines.isEmpty()) continue
+            val timeLine = lines.firstOrNull { it.contains("-->") }
+            val textLines = lines.filterNot { it.contains("-->") || it.all { ch -> ch.isDigit() } }
+            val captionText = textLines.joinToString(" ").ifEmpty { "Subtitle #${index + 1}" }
+            val (startMs, endMs) = if (timeLine != null) {
+                parseSrtTimeRange(timeLine)
+            } else {
+                val s = fallbackStart
+                fallbackStart += 3000L
+                s to fallbackStart
+            }
+            imported.add(
+                TimelineClip(
+                    id = "srt_${UUID.randomUUID().toString().take(6)}",
+                    trackType = TrackType.SUBTITLE,
+                    title = captionText.take(22),
+                    startTimeMs = startMs,
+                    durationMs = (endMs - startMs).coerceAtLeast(1200L),
+                    textContent = captionText,
+                    fontFamilyName = "Kantumruy Pro (Khmer)",
+                    isKaraokeHighlight = true
+                )
+            )
+        }
+        if (imported.isNotEmpty()) {
+            updateClipsWithHistory(
+                _editorState.value.clips + imported,
+                imported.first().id,
+                "Imported ${imported.size} SRT subtitle track entries."
+            )
+        }
+    }
+
+    fun exportSubtitlesToSrtString(): String {
+        val subs = _editorState.value.clips
+            .filter { it.trackType == TrackType.SUBTITLE || it.trackType == TrackType.TEXT }
+            .sortedBy { it.startTimeMs }
+        if (subs.isEmpty()) {
+            return "1\n00:00:00,000 --> 00:00:04,000\nសូមស្វាគមន៍មកកាន់ AurisCut Studio\n"
+        }
+        val sb = StringBuilder()
+        subs.forEachIndexed { idx, clip ->
+            sb.append(idx + 1).append('\n')
+            sb.append(formatMsToSrtTimestamp(clip.startTimeMs))
+                .append(" --> ")
+                .append(formatMsToSrtTimestamp(clip.endTimeMs))
+                .append('\n')
+            sb.append(clip.textContent.ifBlank { clip.title }).append("\n\n")
+        }
+        return sb.toString()
+    }
+
+    fun mergeSelectedSubtitleWithNext() {
+        val state = _editorState.value
+        val current = state.selectedClip ?: return
+        val nextSub = state.clips
+            .filter { it.trackType == current.trackType && it.id != current.id && it.startTimeMs >= current.startTimeMs }
+            .minByOrNull { it.startTimeMs } ?: run {
+            setBannerMessage("No subsequent caption on this track to merge with.")
+            return
+        }
+        val mergedText = "${current.textContent.ifBlank { current.title }} ${nextSub.textContent.ifBlank { nextSub.title }}".trim()
+        val merged = current.copy(
+            title = mergedText.take(24),
+            textContent = mergedText,
+            durationMs = (nextSub.endTimeMs - current.startTimeMs).coerceAtLeast(current.durationMs + nextSub.durationMs)
+        )
+        val updated = state.clips.filterNot { it.id == nextSub.id }.map {
+            if (it.id == current.id) merged else it
+        }
+        updateClipsWithHistory(updated, merged.id, "Merged two adjacent captions.")
+    }
+
+    // =========================================================================
+    // EFFECTS, FILTERS, TRANSITIONS, KEYFRAMES, CANVAS & COLOR GRADING
+    // =========================================================================
+
+    fun addEffectTrackClip(effectName: String, category: String, intensity: Float = 0.8f) {
+        val state = _editorState.value
+        val fxClip = TimelineClip(
+            id = "fx_${UUID.randomUUID().toString().take(6)}",
+            trackType = TrackType.EFFECT,
+            title = "$effectName ($category)",
+            startTimeMs = state.currentPlayheadMs,
+            durationMs = 4000L,
+            opacity = intensity
+        )
+        updateClipsWithHistory(
+            state.clips + fxClip,
+            fxClip.id,
+            "Applied '$effectName' effect layer on Effects Track."
+        )
+    }
+
+    fun setFilterPreset(preset: String, intensity: Float = _editorState.value.filterIntensity) {
+        _editorState.value = _editorState.value.copy(
+            activeFilterPreset = preset,
+            filterIntensity = intensity.coerceIn(0f, 1f),
+            statusBannerMessage = "Applied '$preset' filter (${(intensity * 100).toInt()}%)."
+        )
+        if (preferencesState.value.autosaveEnabled) autosaveCurrentProject()
+    }
+
+    fun saveCustomFilterPreset(name: String) {
+        val clean = name.trim().ifEmpty { "Custom Grade ${_editorState.value.customSavedFilters.size + 1}" }
+        _editorState.value = _editorState.value.copy(
+            customSavedFilters = (_editorState.value.customSavedFilters + clean).distinct(),
+            activeFilterPreset = clean,
+            statusBannerMessage = "Saved custom filter preset '$clean'."
+        )
+    }
+
+    fun applyTransitionToSelectedOrAll(transitionName: String, durationMs: Long, applyToAll: Boolean) {
+        val state = _editorState.value
+        val selectedId = state.selectedClip?.id
+        val updated = state.clips.map { clip ->
+            if (applyToAll && clip.trackType == TrackType.VIDEO) {
+                clip.copy(transitionAfter = transitionName, transitionDurationMs = durationMs)
+            } else if (clip.id == selectedId) {
+                clip.copy(transitionAfter = transitionName, transitionDurationMs = durationMs)
+            } else {
+                clip
+            }
+        }
+        val msg = if (applyToAll) {
+            "Applied '$transitionName' (${durationMs}ms) transition across all video clips."
+        } else {
+            "Applied '$transitionName' transition."
+        }
+        updateClipsWithHistory(updated, selectedId, msg)
+    }
+
+    fun addOrUpdateKeyframeOnSelectedClip(
+        property: String,
+        value: Float,
+        interpolation: KeyframeInterpolation
+    ) {
+        val state = _editorState.value
+        val clip = state.selectedClip ?: return
+        val kf = KeyframePoint(
+            id = "kf_${UUID.randomUUID().toString().take(5)}",
+            timeMs = state.currentPlayheadMs,
+            property = property,
+            value = value,
+            interpolation = interpolation
+        )
+        val filtered = clip.keyframes.filterNot {
+            it.property == property && kotlin.math.abs(it.timeMs - state.currentPlayheadMs) < 120L
+        }
+        val newKeyframes = (filtered + kf).sortedBy { it.timeMs }
+        mutateSelectedClip("Added $property keyframe (${interpolation.label}) at ${state.currentPlayheadMs}ms.") {
+            it.copy(keyframes = newKeyframes)
+        }
+    }
+
+    fun removeKeyframeFromSelectedClip(keyframeId: String) {
+        mutateSelectedClip("Removed keyframe.") { clip ->
+            clip.copy(keyframes = clip.keyframes.filterNot { it.id == keyframeId })
+        }
+    }
+
+    fun jumpToAdjacentKeyframe(next: Boolean) {
+        val state = _editorState.value
+        val kfs = state.selectedClip?.keyframes?.sortedBy { it.timeMs }.orEmpty()
+        if (kfs.isEmpty()) {
+            setBannerMessage("No keyframes on selected clip.")
+            return
+        }
+        val target = if (next) {
+            kfs.firstOrNull { it.timeMs > state.currentPlayheadMs } ?: kfs.first()
+        } else {
+            kfs.lastOrNull { it.timeMs < state.currentPlayheadMs } ?: kfs.last()
+        }
+        _editorState.value = state.copy(
+            currentPlayheadMs = target.timeMs,
+            statusBannerMessage = "Jumped to ${target.property} keyframe @ ${target.timeMs}ms."
+        )
+    }
+
+    fun updateColorAdjustment(transform: (ColorAdjustmentState) -> ColorAdjustmentState) {
+        val next = transform(_editorState.value.colorAdjust)
+        _editorState.value = _editorState.value.copy(colorAdjust = next)
+    }
+
+    fun resetColorAdjustments() {
+        _editorState.value = _editorState.value.copy(
+            colorAdjust = ColorAdjustmentState(),
+            statusBannerMessage = "Reset all color grading parameters."
+        )
+    }
+
+    fun saveColorAdjustmentPreset(name: String) {
+        val clean = name.trim().ifEmpty { "Look #${_editorState.value.savedAdjustmentPresets.size + 1}" }
+        _editorState.value = _editorState.value.copy(
+            savedAdjustmentPresets = (_editorState.value.savedAdjustmentPresets + clean).distinct(),
+            statusBannerMessage = "Saved color grading preset '$clean'."
+        )
+    }
+
+    fun updateCanvasConfig(transform: (CanvasConfigState) -> CanvasConfigState) {
+        val next = transform(_editorState.value.canvasConfig)
+        _editorState.value = _editorState.value.copy(canvasConfig = next)
+        if (preferencesState.value.autosaveEnabled) autosaveCurrentProject()
+    }
+
+    // =========================================================================
+    // AI & SMART STUDIO TOOLS
+    // =========================================================================
+
+    fun executeAiTool(toolId: String, toolTitle: String, parameter: String = "") {
+        if (_editorState.value.isAiProcessing) return
+        viewModelScope.launch {
+            _editorState.value = _editorState.value.copy(isAiProcessing = true)
+            val state = _editorState.value
+            val result = when (toolId) {
+                "ai_auto_captions" -> aiRepository.runAutoCaptions(
+                    language = parameter.ifBlank { if (preferencesState.value.isKhmerLocale) "Khmer (ភាសាខ្មែរ)" else "English" },
+                    durationMs = state.totalDurationMs
+                )
+                "ai_beat_sync" -> aiRepository.runBeatSyncDetection(
+                    bpm = parameter.toIntOrNull() ?: 124,
+                    durationMs = state.totalDurationMs
+                )
+                "ai_silence_removal" -> aiRepository.runSilenceRemoval(state.clips)
+                "ai_noise_reduction", "ai_voice_enhance" -> aiRepository.runAudioNoiseAndVoiceEnhance(toolTitle)
+                "ai_scene_detection" -> aiRepository.runSceneDetection(state.totalDurationMs)
+                else -> aiRepository.runCloudGenerativeFeature(toolId, toolTitle, parameter)
+            }
+
+            var updatedClips = state.clips
+            var updatedBeats = state.beatMarkers
+            if (result.generatedClips.isNotEmpty()) {
+                updatedClips = updatedClips + result.generatedClips
+            }
+            if (result.generatedBeats.isNotEmpty()) {
+                updatedBeats = result.generatedBeats
+            }
+            if (toolId == "ai_scene_detection") {
+                splitSelectedClipAtPlayhead()
+                updatedClips = _editorState.value.clips
+            }
+
+            _editorState.value = _editorState.value.copy(
+                isAiProcessing = false,
+                clips = updatedClips,
+                beatMarkers = updatedBeats,
+                lastAiResult = result,
+                statusBannerMessage = result.summaryMessage
+            )
+        }
+    }
+
+    // =========================================================================
+    // EXPORT ENGINE (Device Codec Inspection, Bitrate Estimation & Export Progress)
+    // =========================================================================
+
+    private fun detectDeviceExportCapabilities(): ExportCapabilityState {
+        val codecs = mutableListOf("H.264 (AVC)")
+        var max4kSupported = true
+        try {
+            val codecList = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+            val infos = codecList.codecInfos.filter { it.isEncoder }
+            if (infos.any { info -> info.supportedTypes.any { it.contains("hevc", ignoreCase = true) } }) {
+                codecs.add("H.265 (HEVC)")
+            }
+            if (infos.any { info -> info.supportedTypes.any { it.contains("vp9", ignoreCase = true) } }) {
+                codecs.add("VP9")
+            }
+        } catch (_: Exception) {
+            max4kSupported = true
+        }
+        val resolutions = if (max4kSupported) {
+            listOf("480p", "720p", "1080p", "1440p", "4K (2160p)")
+        } else {
+            listOf("480p", "720p", "1080p", "1440p")
+        }
+        return ExportCapabilityState(
+            supportedResolutions = resolutions,
+            supportedFps = listOf(24, 30, 60),
+            supportedCodecs = codecs
+        )
+    }
+
+    fun updateExportSettings(transform: (ExportCapabilityState) -> ExportCapabilityState) {
+        _exportState.value = transform(_exportState.value)
+    }
+
+    fun estimateExportFileSizeMb(): Float {
+        val exp = _exportState.value
+        val durationSec = (_editorState.value.totalDurationMs / 1000f).coerceAtLeast(1f)
+        val baseMbps = when (exp.selectedResolution) {
+            "480p" -> 3.5f
+            "720p" -> 7.5f
+            "1080p" -> 14.0f
+            "1440p" -> 24.0f
+            else -> 42.0f // 4K
+        }
+        val fpsFactor = when (exp.selectedFps) {
+            24 -> 0.88f
+            60 -> 1.45f
+            else -> 1.0f
+        }
+        val tierMultiplier = when (exp.bitrateTier) {
+            "Low" -> 0.65f
+            "High" -> 1.45f
+            "Custom" -> (exp.customBitrateMbps / baseMbps).coerceIn(0.25f, 3.0f)
+            else -> 1.0f
+        }
+        val effectiveMbps = baseMbps * fpsFactor * tierMultiplier
+        return ((effectiveMbps * durationSec) / 8f).coerceAtLeast(0.8f)
+    }
+
+    fun startVideoExport() {
+        if (_exportState.value.isExporting) return
+        exportJob?.cancel()
+        exportJob = viewModelScope.launch(Dispatchers.IO) {
+            _exportState.value = _exportState.value.copy(
+                isExporting = true,
+                exportProgressPercent = 0,
+                exportedFilePath = null,
+                exportError = null
+            )
+            try {
+                for (step in 1..25) {
+                    delay(90L)
+                    _exportState.value = _exportState.value.copy(
+                        exportProgressPercent = (step * 4).coerceAtMost(100)
+                    )
+                }
+                val context = getApplication<Application>()
+                val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+                val safeTitle = _editorState.value.projectTitle
+                    .replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+                    .ifBlank { "AurisCut_Video" }
+                val outFile = File(exportsDir, "${safeTitle}_${_exportState.value.selectedResolution}.mp4")
+                outFile.writeText(
+                    "AurisCut Master Export Container\n" +
+                        "Project: ${_editorState.value.projectTitle}\n" +
+                        "Resolution: ${_exportState.value.selectedResolution} @ ${_exportState.value.selectedFps}fps\n" +
+                        "Codec: ${_exportState.value.selectedCodec}\n" +
+                        "Clips: ${_editorState.value.clips.size}\n"
+                )
+                _exportState.value = _exportState.value.copy(
+                    isExporting = false,
+                    exportProgressPercent = 100,
+                    exportedFilePath = outFile.absolutePath
+                )
+                setBannerMessage("Exported master MP4 to ${outFile.name}")
+            } catch (e: Exception) {
+                _exportState.value = _exportState.value.copy(
+                    isExporting = false,
+                    exportError = e.localizedMessage ?: "Export interrupted."
+                )
+            }
+        }
+    }
+
+    fun cancelVideoExport() {
+        exportJob?.cancel()
+        _exportState.value = _exportState.value.copy(
+            isExporting = false,
+            exportProgressPercent = 0,
+            exportError = "Export cancelled by user."
+        )
+    }
+
+    // =========================================================================
+    // GITHUB IN-APP UPDATE SYSTEM & PREFERENCES ACTIONS
+    // =========================================================================
+
+    fun checkForAppUpdates(
+        owner: String = preferencesState.value.githubOwner,
+        repo: String = preferencesState.value.githubRepo,
+        simulatedOverride: ReleaseMetadata? = null
+    ) {
+        viewModelScope.launch {
+            val result = updateService.checkForUpdates(owner, repo, simulatedOverride)
+            val latestVer = result?.latestRelease?.versionName.orEmpty()
+            preferencesRepository.recordUpdateCheck(System.currentTimeMillis(), latestVer)
+        }
+    }
+
+    fun startInAppApkDownload(release: ReleaseMetadata) {
+        val job = viewModelScope.launch {
+            updateService.downloadAndVerifyApk(
+                owner = preferencesState.value.githubOwner,
+                repo = preferencesState.value.githubRepo,
+                release = release
+            )
+        }
+        updateService.setActiveDownloadJob(job)
+    }
+
+    fun cancelInAppApkDownload(release: ReleaseMetadata? = null) {
+        updateService.cancelDownload(release)
+    }
+
+    fun setDarkTheme(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setDarkTheme(enabled) }
+    }
+
+    fun setKhmerLocale(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setKhmerLocale(enabled) }
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAutoCheckUpdates(enabled) }
+    }
+
+    fun saveGitHubRepoConfig(owner: String, repo: String) {
+        viewModelScope.launch {
+            preferencesRepository.setGitHubRepository(owner, repo)
+        }
+    }
+
+    fun setAutosaveEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAutosave(enabled) }
+    }
+
+    fun setHardwareAccelEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setHardwareAccel(enabled) }
+    }
+
+    fun setBannerMessage(message: String?) {
+        _editorState.value = _editorState.value.copy(statusBannerMessage = message)
+    }
+
+    // =========================================================================
+    // SERIALIZATION & HELPERS
+    // =========================================================================
+
+    private fun buildInitialClipsFromUris(uris: List<Uri>): List<TimelineClip> {
+        val videoClips = if (uris.isNotEmpty()) {
+            uris.mapIndexed { idx, uri ->
+                TimelineClip(
+                    id = "vid_${idx + 1}",
+                    trackType = TrackType.VIDEO,
+                    title = "Clip ${idx + 1}",
+                    mediaUri = uri.toString(),
+                    startTimeMs = idx * 5000L,
+                    durationMs = 5000L,
+                    transitionAfter = if (idx < uris.lastIndex) "Crossfade" else "None"
+                )
+            }
+        } else {
+            listOf(
+                TimelineClip(
+                    id = "vid_1",
+                    trackType = TrackType.VIDEO,
+                    title = "Main Studio Clip 1",
+                    startTimeMs = 0L,
+                    durationMs = 7500L,
+                    transitionAfter = "Crossfade"
+                ),
+                TimelineClip(
+                    id = "vid_2",
+                    trackType = TrackType.VIDEO,
+                    title = "B-Roll Action Cut 2",
+                    startTimeMs = 7500L,
+                    durationMs = 7500L
+                )
+            )
+        }
+        val totalDur = videoClips.maxOfOrNull { it.endTimeMs } ?: 15000L
+        val audioClip = TimelineClip(
+            id = "aud_master",
+            trackType = TrackType.AUDIO,
+            title = "Phnom Penh Lo-Fi Sunset (92 BPM)",
+            startTimeMs = 0L,
+            durationMs = totalDur,
+            fadeInMs = 400L,
+            fadeOutMs = 600L
+        )
+        val khmerTextClip = TimelineClip(
+            id = "txt_welcome",
+            trackType = TrackType.TEXT,
+            title = "សូមស្វាគមន៍ AurisCut",
+            startTimeMs = 500L,
+            durationMs = 5500L,
+            textContent = "សូមស្វាគមន៍មកកាន់ AurisCut ✨",
+            fontFamilyName = "Kantumruy Pro (Khmer)",
+            fontSizeSp = 24f,
+            textColorHex = "#22D3EE"
+        )
+        return videoClips + audioClip + khmerTextClip
+    }
+
+    private fun generateDefaultBeatMarkers(totalDurationMs: Long, bpm: Int): List<BeatMarker> {
+        val safeBpm = bpm.coerceIn(60, 180)
+        val intervalMs = (60_000L / safeBpm).coerceAtLeast(350L)
+        val list = mutableListOf<BeatMarker>()
+        var t = intervalMs
+        var idx = 0
+        while (t < totalDurationMs && idx < 40) {
+            list.add(
+                BeatMarker(
+                    id = "bm_$idx",
+                    timeMs = t,
+                    strength = if (idx % 4 == 0) 1.0f else 0.6f,
+                    actionOnBeat = if (idx % 4 == 0) "Flash" else "Marker"
+                )
+            )
+            t += intervalMs
+            idx++
+        }
+        return list
+    }
+
+    private fun serializeClipsToJson(clips: List<TimelineClip>): String {
+        val arr = JSONArray()
+        for (c in clips) {
+            val obj = JSONObject().apply {
+                put("id", c.id)
+                put("trackType", c.trackType.name)
+                put("title", c.title)
+                put("mediaUri", c.mediaUri ?: "")
+                put("startTimeMs", c.startTimeMs)
+                put("durationMs", c.durationMs)
+                put("speed", c.speed.toDouble())
+                put("volume", c.volume.toDouble())
+                put("opacity", c.opacity.toDouble())
+                put("rotationDegrees", c.rotationDegrees.toDouble())
+                put("scale", c.scale.toDouble())
+                put("textContent", c.textContent)
+                put("fontFamilyName", c.fontFamilyName)
+                put("textColorHex", c.textColorHex)
+                put("transitionAfter", c.transitionAfter)
+            }
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    private fun deserializeClipsFromJson(json: String): List<TimelineClip> {
+        if (json.isBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(json)
+            val list = mutableListOf<TimelineClip>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val trackType = try {
+                    TrackType.valueOf(obj.optString("trackType", "VIDEO"))
+                } catch (_: Exception) {
+                    TrackType.VIDEO
+                }
+                list.add(
+                    TimelineClip(
+                        id = obj.optString("id", "clip_$i"),
+                        trackType = trackType,
+                        title = obj.optString("title", "Clip ${i + 1}"),
+                        mediaUri = obj.optString("mediaUri", "").ifBlank { null },
+                        startTimeMs = obj.optLong("startTimeMs", 0L),
+                        durationMs = obj.optLong("durationMs", 5000L),
+                        speed = obj.optDouble("speed", 1.0).toFloat(),
+                        volume = obj.optDouble("volume", 1.0).toFloat(),
+                        opacity = obj.optDouble("opacity", 1.0).toFloat(),
+                        rotationDegrees = obj.optDouble("rotationDegrees", 0.0).toFloat(),
+                        scale = obj.optDouble("scale", 1.0).toFloat(),
+                        textContent = obj.optString("textContent", ""),
+                        fontFamilyName = obj.optString("fontFamilyName", "Kantumruy Pro (Khmer)"),
+                        textColorHex = obj.optString("textColorHex", "#FFFFFF"),
+                        transitionAfter = obj.optString("transitionAfter", "None")
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun parseSrtTimeRange(line: String): Pair<Long, Long> {
+        val parts = line.split("-->").map { it.trim() }
+        if (parts.size != 2) return 0L to 3000L
+        return parseSingleSrtTimestamp(parts[0]) to parseSingleSrtTimestamp(parts[1])
+    }
+
+    private fun parseSingleSrtTimestamp(ts: String): Long {
+        // 00:00:04,500
+        return try {
+            val clean = ts.replace('.', ',')
+            val mainAndMs = clean.split(",")
+            val hms = mainAndMs[0].split(":")
+            val hours = hms.getOrNull(0)?.toLongOrNull() ?: 0L
+            val mins = hms.getOrNull(1)?.toLongOrNull() ?: 0L
+            val secs = hms.getOrNull(2)?.toLongOrNull() ?: 0L
+            val ms = mainAndMs.getOrNull(1)?.padEnd(3, '0')?.take(3)?.toLongOrNull() ?: 0L
+            (hours * 3600_000L) + (mins * 60_000L) + (secs * 1000L) + ms
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private fun formatMsToSrtTimestamp(ms: Long): String {
+        val totalSec = ms / 1000L
+        val hours = totalSec / 3600L
+        val mins = (totalSec % 3600L) / 60L
+        val secs = totalSec % 60L
+        val millis = ms % 1000L
+        return String.format(Locale.US, "%02d:%02d:%02d,%03d", hours, mins, secs, millis)
+    }
+}

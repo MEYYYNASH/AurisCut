@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">AurisCut</string>
+    <string name="hero_title">Create something</string>
+    <string name="hero_subtitle">Your next video starts here.</string>
+    <string name="btn_new_project">+ New Project</string>
+    <string name="section_quick_tools">Quick Tools</string>
+    <string name="tool_captions">Captions</string>
+    <string name="tool_trim">Trim</string>
+    <string name="tool_reels">Reels</string>
+    <string name="section_templates">Templates</string>
+    <string name="action_see_all">See all</string>
+    <string name="section_recent_projects">Recent Projects</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_templates">Templates</string>
+    <string name="nav_projects">Projects</string>
+    <string name="nav_profile">Profile</string>
+    <string name="about_auriscut">About AurisCut</string>
+    <string name="check_for_updates">Check for Updates</string>
+    <string name="status_up_to_date">You\'re up to date.</string>
+    <string name="status_update_available">Update available</string>
+    <string name="status_newer_version">You\'re using a newer version.</string>
+    <string name="btn_update_now">Update Now</string>
+    <string name="btn_later">Later</string>
+</resources>
