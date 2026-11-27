@@ -1,8 +1,8 @@
 # AurisCut — Professional Android Video Editor
 
-[![Android CI](https://github.com/auriscut-studio/auriscut-android/actions/workflows/android-ci.yml/badge.svg)](https://github.com/auriscut-studio/auriscut-android/actions/workflows/android-ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/auriscut-studio/auriscut-android?label=Latest%20Release&color=22D3EE)](https://github.com/auriscut-studio/auriscut-android/releases/latest)
-[![APK Downloads](https://img.shields.io/github/downloads/auriscut-studio/auriscut-android/total?color=10B981)](https://github.com/auriscut-studio/auriscut-android/releases)
+[![Android CI](https://github.com/MEYYYNASH/AurisCut/actions/workflows/android-ci.yml/badge.svg)](https://github.com/MEYYYNASH/AurisCut/actions/workflows/android-ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/MEYYYNASH/AurisCut?label=Latest%20Release&color=22D3EE)](https://github.com/MEYYYNASH/AurisCut/releases/latest)
+[![APK Downloads](https://img.shields.io/github/downloads/MEYYYNASH/AurisCut/total?color=10B981)](https://github.com/MEYYYNASH/AurisCut/releases)
 [![Android API](https://img.shields.io/badge/Android-API%2024%2B-3DDC84)](https://developer.android.com)
 
 AurisCut is a modern Android video editing suite built with **Kotlin**, **Jetpack Compose (Material 3)**, **Room**, and a native **GitHub Releases In-App Update System**. Designed with a charcoal dark studio workspace, multi-track timeline, beat-synced audio editing, and dedicated **Cambodian Creator & Khmer Unicode** support.
@@ -13,8 +13,8 @@ AurisCut is a modern Android video editing suite built with **Kotlin**, **Jetpac
 
 Download the latest verified Android build directly from the **GitHub Releases** tab:
 
-- **[Latest Stable Release (`AurisCut.apk`)](https://github.com/auriscut-studio/auriscut-android/releases/latest)**
-- **[All Published Releases & Changelogs](https://github.com/auriscut-studio/auriscut-android/releases)**
+- **[Latest Stable Release (`AurisCut.apk`)](https://github.com/MEYYYNASH/AurisCut/releases/latest)**
+- **[All Published Releases & Changelogs](https://github.com/MEYYYNASH/AurisCut/releases)**
 - **[Latest Version Metadata (`version.json`)](./version.json)**
 
 Once installed, AurisCut automatically supports **in-app OTA updates** directly from GitHub Releases under **Settings → Software Update → Check for Updates** — with resumable downloads, SHA-256 checksum verification, and Android Package Installer handoff.
@@ -51,10 +51,8 @@ To sign production release APKs with a consistent certificate (required for seam
 - `STORE_PASSWORD`: Keystore password
 - `KEY_PASSWORD`: Key password for alias `upload`
 
-### 2. Update Repository Owner / Name in App Settings (or Default Config)
-Replace `auriscut-studio` / `auriscut-android` in:
-- `README.md` badge & release links
-- `app/src/main/java/com/example/data/PreferencesRepository.kt` (or update directly inside the app under **Settings → Software Update → Advanced**)
+### 2. Default Repository Configuration
+Configured by default for `MEYYYNASH/AurisCut` (can also be overridden inside the app under **Settings → Software Update → Advanced**).
 
 ### 3. Bump Version & Push to `main` or Push a `v*` Tag
 Always increment `versionCode` in `app/build.gradle.kts` for every new installable build:

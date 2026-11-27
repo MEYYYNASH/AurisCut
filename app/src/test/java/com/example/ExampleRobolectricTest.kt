@@ -33,9 +33,9 @@ class ExampleRobolectricTest {
             releaseTitle = "AurisCut 1.0.0",
             releaseNotes = "Initial release",
             publishedAt = "2026-11-27",
-            apkDownloadUrl = "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.0.0/AurisCut.apk",
+            apkDownloadUrl = "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.0/AurisCut.apk",
             apkFileSizeBytes = 19_600_000L,
-            releasePageUrl = "https://github.com/auriscut-studio/auriscut-android/releases"
+            releasePageUrl = "https://github.com/MEYYYNASH/AurisCut/releases"
         )
         val result = VersionComparator.compare(
             installedVersionName = "1.0.0",
@@ -55,9 +55,9 @@ class ExampleRobolectricTest {
             releaseTitle = "AurisCut 1.0.1",
             releaseNotes = "Bug fixes",
             publishedAt = "2026-11-27",
-            apkDownloadUrl = "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.0.1/AurisCut.apk",
+            apkDownloadUrl = "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.1/AurisCut.apk",
             apkFileSizeBytes = 19_800_000L,
-            releasePageUrl = "https://github.com/auriscut-studio/auriscut-android/releases"
+            releasePageUrl = "https://github.com/MEYYYNASH/AurisCut/releases"
         )
         val result = VersionComparator.compare(
             installedVersionName = "1.0.0",
@@ -77,9 +77,9 @@ class ExampleRobolectricTest {
             releaseTitle = "AurisCut 1.0.0 Rebuild",
             releaseNotes = "Hotfix rebuild",
             publishedAt = "2026-11-27",
-            apkDownloadUrl = "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.0.0/AurisCut.apk",
+            apkDownloadUrl = "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.0/AurisCut.apk",
             apkFileSizeBytes = 19_800_000L,
-            releasePageUrl = "https://github.com/auriscut-studio/auriscut-android/releases"
+            releasePageUrl = "https://github.com/MEYYYNASH/AurisCut/releases"
         )
         val result = VersionComparator.compare(
             installedVersionName = "1.0.0",
@@ -99,9 +99,9 @@ class ExampleRobolectricTest {
             releaseTitle = "AurisCut 1.0.0",
             releaseNotes = "Older build",
             publishedAt = "2026-11-27",
-            apkDownloadUrl = "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.0.0/AurisCut.apk",
+            apkDownloadUrl = "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.0/AurisCut.apk",
             apkFileSizeBytes = 19_600_000L,
-            releasePageUrl = "https://github.com/auriscut-studio/auriscut-android/releases"
+            releasePageUrl = "https://github.com/MEYYYNASH/AurisCut/releases"
         )
         val result = VersionComparator.compare(
             installedVersionName = "1.0.1",
@@ -119,23 +119,23 @@ class ExampleRobolectricTest {
         val service = GitHubUpdateService(context)
         assertTrue(
             service.isTrustedGitHubAssetUrl(
-                "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.0.1/AurisCut.apk",
-                "auriscut-studio",
-                "auriscut-android"
+                "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.1/AurisCut.apk",
+                "MEYYYNASH",
+                "AurisCut"
             )
         )
         assertFalse(
             service.isTrustedGitHubAssetUrl(
-                "http://github.com/auriscut-studio/auriscut-android/releases/download/v1.0.1/AurisCut.apk",
-                "auriscut-studio",
-                "auriscut-android"
+                "http://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.1/AurisCut.apk",
+                "MEYYYNASH",
+                "AurisCut"
             )
         )
         assertFalse(
             service.isTrustedGitHubAssetUrl(
                 "https://malicious-mirror.example.com/AurisCut.apk",
-                "auriscut-studio",
-                "auriscut-android"
+                "MEYYYNASH",
+                "AurisCut"
             )
         )
     }
@@ -148,14 +148,14 @@ class ExampleRobolectricTest {
               "versionCode": 5,
               "releaseDate": "2026-12-01",
               "releaseTimestampMs": 1796160000000,
-              "apkUrl": "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.2.0/AurisCut-v1.2.0.apk",
+              "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.2.0/AurisCut-v1.2.0.apk",
               "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
               "mandatory": true,
               "notes": [
                 "Added 4K HDR export.",
                 "Fixed audio beat alignment."
               ],
-              "releasePageUrl": "https://github.com/auriscut-studio/auriscut-android/releases/tag/v1.2.0"
+              "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.2.0"
             }
         """.trimIndent()
         val manifest = com.example.update.UpdateManager.parseVersionJson(raw)
@@ -180,7 +180,7 @@ class ExampleRobolectricTest {
             versionCode = 2L,
             releaseDate = "2026-11-27",
             releaseTimestampMs = 1795814400000L,
-            apkUrl = "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.0.0/AurisCut-v1.0.0.apk"
+            apkUrl = "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.0/AurisCut-v1.0.0.apk"
         )
         val rebuild = sameBuild.copy(releaseTimestampMs = 1795814900000L)
         val newerCode = sameBuild.copy(versionName = "1.0.1", versionCode = 3L)
@@ -222,16 +222,16 @@ class ExampleRobolectricTest {
     fun `UpdateManager validates trusted GitHub release URLs`() {
         assertTrue(
             com.example.update.UpdateManager.isTrustedReleaseUrl(
-                "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.0.1/AurisCut-v1.0.1.apk",
-                "auriscut-studio",
-                "auriscut-android"
+                "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.1/AurisCut-v1.0.1.apk",
+                "MEYYYNASH",
+                "AurisCut"
             )
         )
         assertFalse(
             com.example.update.UpdateManager.isTrustedReleaseUrl(
                 "https://evil.example.com/AurisCut-v1.0.1.apk",
-                "auriscut-studio",
-                "auriscut-android"
+                "MEYYYNASH",
+                "AurisCut"
             )
         )
     }

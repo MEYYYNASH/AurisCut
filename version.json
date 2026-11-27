@@ -3,7 +3,7 @@
   "versionCode": 1,
   "releaseDate": "2026-11-27",
   "releaseTimestampMs": 1795814400000,
-  "apkUrl": "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.0.0/AurisCut-v1.0.0.apk",
+  "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.0/AurisCut-v1.0.0.apk",
   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "mandatory": false,
   "notes": [
@@ -13,5 +13,5 @@
     "Added Firebase AI Logic (Gemini 3.8 Flash) smart captions and creative studio tools.",
     "Added Over-the-Air (OTA) GitHub Releases updater with SHA-256 verification and resumable downloads."
   ],
-  "releasePageUrl": "https://github.com/auriscut-studio/auriscut-android/releases/tag/v1.0.0"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.0.0"
 }

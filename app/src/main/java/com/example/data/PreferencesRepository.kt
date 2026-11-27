@@ -15,8 +15,8 @@ data class AppPreferencesState(
     val isDarkTheme: Boolean = true,
     val isKhmerLocale: Boolean = false,
     val autoCheckUpdates: Boolean = true,
-    val githubOwner: String = "auriscut-studio",
-    val githubRepo: String = "auriscut-android",
+    val githubOwner: String = "MEYYYNASH",
+    val githubRepo: String = "AurisCut",
     val lastCheckedTimeMs: Long = 0L,
     val lastKnownLatestVersion: String = "",
     val autosaveEnabled: Boolean = true,
@@ -43,8 +43,8 @@ class PreferencesRepository(private val context: Context) {
             isDarkTheme = prefs[Keys.DARK_THEME] ?: true,
             isKhmerLocale = prefs[Keys.KHMER_LOCALE] ?: false,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
-            githubOwner = prefs[Keys.GITHUB_OWNER] ?: "auriscut-studio",
-            githubRepo = prefs[Keys.GITHUB_REPO] ?: "auriscut-android",
+            githubOwner = prefs[Keys.GITHUB_OWNER] ?: "MEYYYNASH",
+            githubRepo = prefs[Keys.GITHUB_REPO] ?: "AurisCut",
             lastCheckedTimeMs = prefs[Keys.LAST_CHECKED_MS] ?: 0L,
             lastKnownLatestVersion = prefs[Keys.LAST_KNOWN_LATEST] ?: "",
             autosaveEnabled = prefs[Keys.AUTOSAVE] ?: true,
@@ -67,8 +67,8 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setGitHubRepository(owner: String, repo: String) {
         context.dataStore.edit {
-            it[Keys.GITHUB_OWNER] = owner.trim().ifEmpty { "auriscut-studio" }
-            it[Keys.GITHUB_REPO] = repo.trim().ifEmpty { "auriscut-android" }
+            it[Keys.GITHUB_OWNER] = owner.trim().ifEmpty { "MEYYYNASH" }
+            it[Keys.GITHUB_REPO] = repo.trim().ifEmpty { "AurisCut" }
         }
     }
 
