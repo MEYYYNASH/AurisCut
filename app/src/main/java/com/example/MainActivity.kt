@@ -48,6 +48,7 @@ import com.example.ai.configureAppCheck
 import com.example.model.EditorBottomSheetType
 import com.example.ui.screens.EditorWorkspaceScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.OtaUpdateDialog
 import com.example.ui.screens.ProfileAndSettingsScreen
 import com.example.ui.screens.ProjectsScreen
 import com.example.ui.screens.TemplatePreviewDialog
@@ -101,13 +102,14 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
     val activeProjects by viewModel.activeProjects.collectAsStateWithLifecycle()
     val trashProjects by viewModel.trashProjects.collectAsStateWithLifecycle()
     val preferences by viewModel.preferencesState.collectAsStateWithLifecycle()
-    val updateUiState by viewModel.updateUiState.collectAsStateWithLifecycle()
+    val otaUpdateState by viewModel.otaUpdateState.collectAsStateWithLifecycle()
+    val otaDialogVisible by viewModel.otaDialogVisible.collectAsStateWithLifecycle()
     val previewTemplate by viewModel.previewTemplate.collectAsStateWithLifecycle()
     val editorState by viewModel.editorState.collectAsStateWithLifecycle()
     val exportState by viewModel.exportState.collectAsStateWithLifecycle()
 
-    val (installedVersionName, installedVersionCode) = remember {
-        viewModel.updateService.getInstalledVersionInfo()
+    val installedBuild = remember {
+        viewModel.updateManager.getInstalledBuildInfo()
     }
 
     var pickMode by remember { mutableStateOf(MediaPickIntentMode.NEW_PROJECT) }
@@ -323,7 +325,10 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
                         HomeScreen(
                             projects = activeProjects,
                             isKhmer = preferences.isKhmerLocale,
-                            updateUiState = updateUiState,
+                            otaUpdateState = otaUpdateState,
+                            onUpdateBannerClick = {
+                                viewModel.showOtaUpdateDialog()
+                            },
                             onNewProjectClick = {
                                 launchMultiMediaPicker(MediaPickIntentMode.NEW_PROJECT)
                             },
@@ -389,9 +394,8 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
                     MainTab.PROFILE -> {
                         ProfileAndSettingsScreen(
                             preferences = preferences,
-                            installedVersionName = installedVersionName,
-                            installedVersionCode = installedVersionCode,
-                            updateState = updateUiState,
+                            installedBuild = installedBuild,
+                            otaUpdateState = otaUpdateState,
                             showDedicatedAboutUpdateSubscreen = showAboutUpdateScreen,
                             onOpenAboutSubscreen = { viewModel.openAboutAndUpdatesScreen() },
                             onCloseAboutSubscreen = { viewModel.closeAboutAndUpdatesScreen() },
@@ -402,22 +406,28 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
                             onToggleHardwareAccel = { viewModel.setHardwareAccelEnabled(it) },
                             onSaveGitHubRepo = { owner, repo -> viewModel.saveGitHubRepoConfig(owner, repo) },
                             onCheckForUpdates = { owner, repo, simulated ->
-                                viewModel.checkForAppUpdates(owner, repo, simulated)
+                                viewModel.checkForOtaUpdates(owner, repo, silent = false, simulatedOverride = simulated)
                             },
-                            onStartApkDownload = { release ->
-                                viewModel.startInAppApkDownload(release)
+                            onStartOtaDownload = { manifest ->
+                                viewModel.startOtaDownload(manifest)
                             },
-                            onCancelApkDownload = { release ->
-                                viewModel.cancelInAppApkDownload(release)
+                            onPauseOtaDownload = {
+                                viewModel.pauseOtaDownload()
+                            },
+                            onResumeOtaDownload = {
+                                viewModel.resumeOtaDownload()
+                            },
+                            onCancelOtaDownload = {
+                                viewModel.cancelOtaDownload()
+                            },
+                            onInstallOtaApk = { manifest, apkFile ->
+                                viewModel.installOtaApk(manifest, apkFile)
                             },
                             onOpenUnknownSourcesSettings = {
-                                viewModel.updateService.openInstallUnknownAppsSettings()
-                            },
-                            onRetryPackageInstaller = { release, apkFile ->
-                                viewModel.updateService.initiateAndroidPackageInstaller(release, apkFile)
+                                viewModel.openUnknownAppsSettings()
                             },
                             onDismissUpdateState = {
-                                viewModel.updateService.resetState()
+                                viewModel.resetOtaUpdateState()
                             }
                         )
                     }
@@ -425,6 +435,20 @@ fun AurisCutRootApp(viewModel: AurisCutViewModel) {
             }
         }
     }
+
+    OtaUpdateDialog(
+        visible = otaDialogVisible,
+        state = otaUpdateState,
+        installed = installedBuild,
+        onStartDownload = { manifest -> viewModel.startOtaDownload(manifest) },
+        onPauseDownload = { viewModel.pauseOtaDownload() },
+        onResumeDownload = { viewModel.resumeOtaDownload() },
+        onCancelDownload = { viewModel.cancelOtaDownload() },
+        onInstallApk = { manifest, apkFile -> viewModel.installOtaApk(manifest, apkFile) },
+        onOpenPermissionSettings = { viewModel.openUnknownAppsSettings() },
+        onRetryCheck = { viewModel.checkForOtaUpdates(silent = false) },
+        onDismiss = { viewModel.dismissOtaUpdateDialog() }
+    )
 
     if (previewTemplate != null) {
         TemplatePreviewDialog(

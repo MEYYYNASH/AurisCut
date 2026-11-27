@@ -26,9 +26,10 @@ import com.example.model.KeyframePoint
 import com.example.model.TimelineClip
 import com.example.model.TrackType
 import com.example.model.VideoTemplateItem
-import com.example.update.GitHubUpdateService
-import com.example.update.ReleaseMetadata
-import com.example.update.UpdateUiState
+import com.example.update.OtaUpdateState
+import com.example.update.ReleaseManifest
+import com.example.update.UpdateManager
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -106,7 +107,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     private val database = AurisCutDatabase.getInstance(application)
     private val projectRepository = ProjectRepository(database.projectDao())
     private val preferencesRepository = PreferencesRepository(application)
-    val updateService = GitHubUpdateService(application)
+    val updateManager = UpdateManager(application)
     private val aiRepository: AiRepository = FirebaseAiRepository()
 
     val activeProjects: StateFlow<List<ProjectEntity>> = projectRepository.activeProjects
@@ -118,7 +119,8 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     val preferencesState: StateFlow<AppPreferencesState> = preferencesRepository.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppPreferencesState())
 
-    val updateUiState: StateFlow<UpdateUiState> = updateService.uiState
+    val otaUpdateState: StateFlow<OtaUpdateState> = updateManager.state
+    val otaDialogVisible: StateFlow<Boolean> = updateManager.dialogVisible
 
     private val _currentTab = MutableStateFlow(MainTab.HOME)
     val currentTab: StateFlow<MainTab> = _currentTab.asStateFlow()
@@ -157,13 +159,15 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // Seed an initial real project in Room if the database is completely empty on first launch,
-        // or keep dynamic user projects. Also check auto-update preference quietly.
+        // Silently check for OTA updates once on startup when enabled
         viewModelScope.launch {
-            preferencesRepository.preferencesFlow.collect { prefs ->
-                if (prefs.autoCheckUpdates && updateService.uiState.value is UpdateUiState.Idle) {
-                    checkForAppUpdates(prefs.githubOwner, prefs.githubRepo)
-                }
+            val prefs = preferencesRepository.preferencesFlow.firstOrNull()
+            if (prefs != null && prefs.autoCheckUpdates) {
+                checkForOtaUpdates(
+                    owner = prefs.githubOwner,
+                    repo = prefs.githubRepo,
+                    silent = true
+                )
             }
         }
     }
@@ -1353,31 +1357,65 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     // GITHUB IN-APP UPDATE SYSTEM & PREFERENCES ACTIONS
     // =========================================================================
 
-    fun checkForAppUpdates(
+    fun checkForOtaUpdates(
         owner: String = preferencesState.value.githubOwner,
         repo: String = preferencesState.value.githubRepo,
-        simulatedOverride: ReleaseMetadata? = null
+        silent: Boolean = false,
+        simulatedOverride: ReleaseManifest? = null
     ) {
         viewModelScope.launch {
-            val result = updateService.checkForUpdates(owner, repo, simulatedOverride)
-            val latestVer = result?.latestRelease?.versionName.orEmpty()
+            val manifest = updateManager.checkForUpdates(
+                owner = owner,
+                repo = repo,
+                silent = silent,
+                simulatedOverride = simulatedOverride
+            )
+            val latestVer = manifest?.versionName.orEmpty()
             preferencesRepository.recordUpdateCheck(System.currentTimeMillis(), latestVer)
         }
     }
 
-    fun startInAppApkDownload(release: ReleaseMetadata) {
-        val job = viewModelScope.launch {
-            updateService.downloadAndVerifyApk(
-                owner = preferencesState.value.githubOwner,
-                repo = preferencesState.value.githubRepo,
-                release = release
-            )
-        }
-        updateService.setActiveDownloadJob(job)
+    fun startOtaDownload(manifest: ReleaseManifest) {
+        updateManager.startOrResumeDownload(
+            manifest = manifest,
+            owner = preferencesState.value.githubOwner,
+            repo = preferencesState.value.githubRepo
+        )
     }
 
-    fun cancelInAppApkDownload(release: ReleaseMetadata? = null) {
-        updateService.cancelDownload(release)
+    fun pauseOtaDownload() {
+        updateManager.pauseDownload()
+    }
+
+    fun resumeOtaDownload() {
+        updateManager.resumeDownload(
+            owner = preferencesState.value.githubOwner,
+            repo = preferencesState.value.githubRepo
+        )
+    }
+
+    fun cancelOtaDownload() {
+        updateManager.cancelDownload()
+    }
+
+    fun installOtaApk(manifest: ReleaseManifest, apkFile: File) {
+        updateManager.proceedToInstall(manifest, apkFile)
+    }
+
+    fun openUnknownAppsSettings() {
+        updateManager.openInstallUnknownAppsSettings()
+    }
+
+    fun showOtaUpdateDialog() {
+        updateManager.showDialog()
+    }
+
+    fun dismissOtaUpdateDialog() {
+        updateManager.dismissDialog()
+    }
+
+    fun resetOtaUpdateState() {
+        updateManager.resetState()
     }
 
     fun setDarkTheme(enabled: Boolean) {

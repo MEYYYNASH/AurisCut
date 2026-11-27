@@ -139,4 +139,100 @@ class ExampleRobolectricTest {
             )
         )
     }
+
+    @Test
+    fun `UpdateManager parses version json manifest accurately`() {
+        val raw = """
+            {
+              "versionName": "1.2.0",
+              "versionCode": 5,
+              "releaseDate": "2026-12-01",
+              "releaseTimestampMs": 1796160000000,
+              "apkUrl": "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.2.0/AurisCut-v1.2.0.apk",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "mandatory": true,
+              "notes": [
+                "Added 4K HDR export.",
+                "Fixed audio beat alignment."
+              ],
+              "releasePageUrl": "https://github.com/auriscut-studio/auriscut-android/releases/tag/v1.2.0"
+            }
+        """.trimIndent()
+        val manifest = com.example.update.UpdateManager.parseVersionJson(raw)
+        assertEquals("1.2.0", manifest?.versionName)
+        assertEquals(5L, manifest?.versionCode)
+        assertEquals("2026-12-01", manifest?.releaseDate)
+        assertEquals(1796160000000L, manifest?.releaseTimestampMs)
+        assertTrue(manifest?.mandatory == true)
+        assertEquals(2, manifest?.notes?.size)
+    }
+
+    @Test
+    fun `UpdateManager compares versionCode and same-version releaseTimestampMs`() {
+        val installed = com.example.update.InstalledBuildInfo(
+            versionName = "1.0.0",
+            versionCode = 2L,
+            releaseDate = "2026-11-27",
+            releaseTimestampMs = 1795814400000L
+        )
+        val sameBuild = com.example.update.ReleaseManifest(
+            versionName = "1.0.0",
+            versionCode = 2L,
+            releaseDate = "2026-11-27",
+            releaseTimestampMs = 1795814400000L,
+            apkUrl = "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.0.0/AurisCut-v1.0.0.apk"
+        )
+        val rebuild = sameBuild.copy(releaseTimestampMs = 1795814900000L)
+        val newerCode = sameBuild.copy(versionName = "1.0.1", versionCode = 3L)
+        val olderCode = sameBuild.copy(versionName = "0.9.9", versionCode = 1L)
+
+        assertEquals(
+            com.example.update.OtaComparisonVerdict.UP_TO_DATE,
+            com.example.update.UpdateManager.compareManifest(installed, sameBuild)
+        )
+        assertEquals(
+            com.example.update.OtaComparisonVerdict.UPDATE_AVAILABLE_SAME_VERSION_BUILD,
+            com.example.update.UpdateManager.compareManifest(installed, rebuild)
+        )
+        assertEquals(
+            com.example.update.OtaComparisonVerdict.UPDATE_AVAILABLE,
+            com.example.update.UpdateManager.compareManifest(installed, newerCode)
+        )
+        assertEquals(
+            com.example.update.OtaComparisonVerdict.NEWER_INSTALLED,
+            com.example.update.UpdateManager.compareManifest(installed, olderCode)
+        )
+    }
+
+    @Test
+    fun `UpdateManager computes SHA-256 and formats speed strings`() {
+        val temp = java.io.File.createTempFile("auriscut_sha_test", ".bin")
+        try {
+            temp.writeBytes("AurisCut-OTA-Test".toByteArray())
+            val digest = com.example.update.UpdateManager.computeSha256(temp)
+            assertEquals(64, digest.length)
+            assertEquals("512 KB/s", com.example.update.UpdateManager.formatSpeed(512L * 1024L))
+            assertEquals("2.0 MB/s", com.example.update.UpdateManager.formatSpeed(2L * 1024L * 1024L))
+        } finally {
+            temp.delete()
+        }
+    }
+
+    @Test
+    fun `UpdateManager validates trusted GitHub release URLs`() {
+        assertTrue(
+            com.example.update.UpdateManager.isTrustedReleaseUrl(
+                "https://github.com/auriscut-studio/auriscut-android/releases/download/v1.0.1/AurisCut-v1.0.1.apk",
+                "auriscut-studio",
+                "auriscut-android"
+            )
+        )
+        assertFalse(
+            com.example.update.UpdateManager.isTrustedReleaseUrl(
+                "https://evil.example.com/AurisCut-v1.0.1.apk",
+                "auriscut-studio",
+                "auriscut-android"
+            )
+        )
+    }
 }

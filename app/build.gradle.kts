@@ -19,6 +19,11 @@ android {
     versionCode = 1
     versionName = "1.0.0"
 
+    val releaseDate = System.getenv("RELEASE_DATE") ?: "2026-11-27"
+    val releaseTimestampMs = System.getenv("RELEASE_TIMESTAMP_MS")?.toLongOrNull() ?: 1795814400000L
+    buildConfigField("String", "RELEASE_DATE", "\"$releaseDate\"")
+    buildConfigField("long", "RELEASE_TIMESTAMP_MS", "${releaseTimestampMs}L")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

@@ -14,7 +14,7 @@ private val Context.dataStore by preferencesDataStore(name = "auriscut_preferenc
 data class AppPreferencesState(
     val isDarkTheme: Boolean = true,
     val isKhmerLocale: Boolean = false,
-    val autoCheckUpdates: Boolean = false,
+    val autoCheckUpdates: Boolean = true,
     val githubOwner: String = "auriscut-studio",
     val githubRepo: String = "auriscut-android",
     val lastCheckedTimeMs: Long = 0L,
@@ -42,7 +42,7 @@ class PreferencesRepository(private val context: Context) {
         AppPreferencesState(
             isDarkTheme = prefs[Keys.DARK_THEME] ?: true,
             isKhmerLocale = prefs[Keys.KHMER_LOCALE] ?: false,
-            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: false,
+            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             githubOwner = prefs[Keys.GITHUB_OWNER] ?: "auriscut-studio",
             githubRepo = prefs[Keys.GITHUB_REPO] ?: "auriscut-android",
             lastCheckedTimeMs = prefs[Keys.LAST_CHECKED_MS] ?: 0L,

@@ -15,9 +15,9 @@ Download the latest verified Android build directly from the **GitHub Releases**
 
 - **[Latest Stable Release (`AurisCut.apk`)](https://github.com/auriscut-studio/auriscut-android/releases/latest)**
 - **[All Published Releases & Changelogs](https://github.com/auriscut-studio/auriscut-android/releases)**
-- **[Latest Version Metadata (`update.json`)](./update.json)**
+- **[Latest Version Metadata (`version.json`)](./version.json)**
 
-Once installed, AurisCut automatically supports **in-app updates** directly from GitHub Releases under **Profile / Settings → About AurisCut → Check for Updates** — no external browser downloads required.
+Once installed, AurisCut automatically supports **in-app OTA updates** directly from GitHub Releases under **Settings → Software Update → Check for Updates** — with resumable downloads, SHA-256 checksum verification, and Android Package Installer handoff.
 
 ---
 
@@ -27,7 +27,7 @@ Once installed, AurisCut automatically supports **in-app updates** directly from
 - **Multi-Track Video & Audio Timeline**: Video, Audio, Text, Subtitle, PIP/Overlay, and Effects tracks with frame-stepping, magnetic snap-to-clip & beat markers, pinch/step zoom, undo/redo history, split, ripple delete, freeze frame, speed ramping, keyframes, masking, and chroma key.
 - **5-Tab Audio & Beat Studio**: Basic mixing & ducking, Beat Detection & Beat-Synced triggers (Flash/Shake/Zoom/Auto Cut), Parametric EQ & Pitch, Microphone Voiceover Recorder, and SFX library.
 - **Cambodian Creator & Khmer Unicode Support**: Bundled `Kantumruy Pro`, `Battambang`, and `Koulen` Khmer `.ttf` fonts, bilingual Khmer/English UI toggle, Khmer festival templates, and SRT subtitle import/export.
-- **Accurate `versionCode` In-App Updater**: Compares installed Android `versionCode` against the latest published GitHub Release `update.json`, preventing false update prompts and blocking downgrades, with in-app progress tracking, APK package/signature verification, and Android Package Installer handoff.
+- **OTA In-App Update Engine**: Fetches `version.json` with cache-bypassing, cross-checks GitHub Release assets and SHA-256 digests, compares `versionCode` + `releaseTimestampMs` build timestamps, supports HTTP `Range` Pause/Resume/Cancel downloads, and installs verified APKs via `FileProvider`.
 
 ---
 
@@ -38,7 +38,7 @@ Two automated workflows are pre-configured in `.github/workflows/`:
 | Workflow | File | Trigger | Purpose |
 | :--- | :--- | :--- | :--- |
 | **Android CI** | [`.github/workflows/android-ci.yml`](./.github/workflows/android-ci.yml) | Push / PR to `main` | Runs `:app:testDebugUnitTest` (unit + Robolectric tests) and builds the debug APK artifact. |
-| **GitHub Release Publisher** | [`.github/workflows/release-apk.yml`](./.github/workflows/release-apk.yml) | Push tag `v*.*.*` or Manual Run (`workflow_dispatch`) | Runs tests, extracts `versionName` & `versionCode` from `app/build.gradle.kts`, builds `AurisCut.apk`, generates `update.json` + `SHA256SUMS.txt`, and publishes a GitHub Release automatically. |
+| **Release & OTA Publisher** | [`.github/workflows/release.yml`](./.github/workflows/release.yml) | Push to `main`/`master`, `v*` tag, or `workflow_dispatch` | Runs tests, reads `versionName`/`versionCode`/`RELEASE_DATE` from `app/build.gradle.kts`, builds signed `AurisCut-${RELEASE_TAG}.apk`, computes `.sha256`, updates `version.json`, publishes a `--latest` GitHub Release, and commits `version.json` back to the default branch. |
 
 ---
 
@@ -51,14 +51,12 @@ To sign production release APKs with a consistent certificate (required for seam
 - `STORE_PASSWORD`: Keystore password
 - `KEY_PASSWORD`: Key password for alias `upload`
 
-*(If these secrets are not yet set, the release workflow gracefully falls back to a signed debug APK for testing.)*
-
 ### 2. Update Repository Owner / Name in App Settings (or Default Config)
 Replace `auriscut-studio` / `auriscut-android` in:
 - `README.md` badge & release links
-- `app/src/main/java/com/example/data/PreferencesRepository.kt` (or update directly inside the app under **Settings → About AurisCut → GitHub Release Connection**)
+- `app/src/main/java/com/example/data/PreferencesRepository.kt` (or update directly inside the app under **Settings → Software Update → Advanced**)
 
-### 3. Bump Version & Push a Release Tag
+### 3. Bump Version & Push to `main` or Push a `v*` Tag
 Always increment `versionCode` in `app/build.gradle.kts` for every new installable build:
 
 | Release | `versionName` | `versionCode` | In-App Update Result |
@@ -68,11 +66,11 @@ Always increment `versionCode` in `app/build.gradle.kts` for every new installab
 | Rebuild of same version | `1.0.1` | `3` | `Update available — New build available.` |
 | Minor release | `1.1.0` | `4` | `Update available — Version 1.1.0` |
 
-Then push a version tag (or run **Actions → AurisCut GitHub Release & APK Publisher → Run workflow**):
+Then push to `main`, push a `v*` tag, or run **Actions → AurisCut Release & OTA Publisher → Run workflow**:
 
 ```bash
 git tag v1.0.1
 git push origin v1.0.1
 ```
 
-GitHub Actions will automatically build `AurisCut.apk`, generate the matching `update.json` with exact `versionCode`, and attach both assets to the new GitHub Release.
+GitHub Actions will automatically build `AurisCut-v1.0.1.apk`, generate its `.sha256` and `version.json`, publish the GitHub Release, and commit `version.json` back to the default branch.
