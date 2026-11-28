@@ -1027,7 +1027,7 @@ fun OtaInteractiveStateBody(
             ) {
                 Column(
                     modifier = Modifier.padding(spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "Android Installer Launched",
@@ -1036,10 +1036,39 @@ fun OtaInteractiveStateBody(
                         color = colors.success
                     )
                     Text(
-                        text = "Follow the system prompt to install AurisCut v${state.manifest.versionName}.",
+                        text = "Follow the system prompt to install AurisCut v${state.manifest.versionName}. If Android shows \"package conflicts with an existing package\", save this APK to Downloads, uninstall the old build, then install the saved APK.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.text
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onSaveApkToDownloads(state.manifest, state.apkFile) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = spacing.minTouchTarget)
+                                .testTag("installing_save_apk_button"),
+                            shape = RoundedCornerShape(radius.button),
+                            border = BorderStroke(1.dp, colors.divider),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+                        ) {
+                            Text("Save APK", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = onUninstallCurrentApp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = spacing.minTouchTarget)
+                                .testTag("installing_uninstall_old_button"),
+                            shape = RoundedCornerShape(radius.button),
+                            border = BorderStroke(1.dp, colors.divider),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger)
+                        ) {
+                            Text("Uninstall Old", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     if (allowDismiss && !state.manifest.mandatory) {
                         TextButton(
                             onClick = onDismiss,

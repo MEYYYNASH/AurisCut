@@ -345,4 +345,75 @@ class ExampleRobolectricTest {
         assertEquals(beforeSecond, vm.editorState.value.trackOrder[0])
         assertEquals(beforeFirst, vm.editorState.value.trackOrder[1])
     }
+
+    @Test
+    fun `AurisCutCatalog defines all 18 functional studio categories without dead-end entries`() {
+        val categories = com.example.model.AurisCutCatalog.referenceCategories
+        assertEquals(18, categories.size)
+        categories.forEach { group ->
+            assertTrue("Category ${group.categoryName} has no tools", group.tools.isNotEmpty())
+            group.tools.forEach { tool ->
+                val validTarget = tool.opensMediaPicker ||
+                    tool.opensAudioPicker ||
+                    tool.targetSheet != com.example.model.EditorBottomSheetType.NONE
+                assertTrue("Tool ${tool.name} must have a valid launcher", validTarget)
+            }
+        }
+    }
+
+    @Test
+    fun `AurisCutViewModel supports clip markers, grouping, detach audio, canvas shapes, and audio-only export sizing`() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val vm = com.example.viewmodel.AurisCutViewModel(app)
+
+        vm.addTextClip("Title One")
+        vm.addTextClip("Title Two")
+        assertEquals(2, vm.editorState.value.clips.size)
+
+        val clipA = vm.editorState.value.clips[0]
+        val clipB = vm.editorState.value.clips[1]
+        vm.toggleClipMultiSelect(clipA.id)
+        vm.toggleClipMultiSelect(clipB.id)
+        vm.groupSelectedClips()
+        assertTrue(vm.editorState.value.clips.all { !it.groupId.isNullOrBlank() })
+
+        vm.selectClip(clipA.id)
+        vm.ungroupSelectedClips()
+        assertTrue(vm.editorState.value.clips.all { it.groupId == null })
+
+        vm.addClipMarkerAtPlayhead("Beat Drop")
+        assertEquals(1, vm.editorState.value.clipMarkers.size)
+
+        vm.detachAudioFromSelectedVideo()
+        assertTrue(vm.editorState.value.clips.any { it.trackType == com.example.model.TrackType.AUDIO && it.title.startsWith("Detached Audio") })
+
+        vm.addQuickShapeStroke("Arrow")
+        vm.addQuickShapeStroke("Star")
+        assertEquals(2, vm.editorState.value.drawingStrokes.size)
+        vm.undoLastDrawingStroke()
+        assertEquals(1, vm.editorState.value.drawingStrokes.size)
+        vm.clearDrawingStrokes()
+        assertTrue(vm.editorState.value.drawingStrokes.isEmpty())
+
+        vm.applyAutoColorAdjust()
+        assertTrue(vm.editorState.value.colorAdjust.clarity > 0f)
+
+        val videoEstimate = vm.estimateExportFileSizeMb()
+        vm.updateExportSettings { it.copy(selectedFormat = "Audio Only (M4A)") }
+        val audioEstimate = vm.estimateExportFileSizeMb()
+        assertTrue(audioEstimate < videoEstimate)
+    }
+
+    @Test
+    fun `UpdateManager signing certificate check allows safe true when archive is unreadable mock file`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = com.example.update.UpdateManager(context)
+        val fakeApk = java.io.File.createTempFile("auriscut_fake_apk", ".apk")
+        try {
+            fakeApk.writeText("not-a-zip")
+            assertTrue(manager.hasMatchingSigningCertificate(fakeApk))
+        } finally {
+            fakeApk.delete()
+        }
+    }
 }

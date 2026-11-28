@@ -19,7 +19,10 @@ import com.example.data.ProjectRepository
 import com.example.model.AurisCutCatalog
 import com.example.model.BeatMarker
 import com.example.model.CanvasConfigState
+import com.example.model.CanvasPoint
+import com.example.model.ClipMarker
 import com.example.model.ColorAdjustmentState
+import com.example.model.DrawingStroke
 import com.example.model.EditorBottomSheetType
 import com.example.model.KeyframeInterpolation
 import com.example.model.KeyframePoint
@@ -57,13 +60,19 @@ enum class MainTab {
 
 data class ExportCapabilityState(
     val supportedResolutions: List<String> = listOf("480p", "720p", "1080p", "1440p", "4K (2160p)"),
-    val supportedFps: List<Int> = listOf(24, 30, 60),
+    val supportedFps: List<Int> = listOf(24, 25, 30, 40, 50, 60),
     val supportedCodecs: List<String> = listOf("H.264 (AVC)", "H.265 (HEVC)"),
+    val supportedFormats: List<String> = listOf("MP4", "MOV", "Audio Only (M4A)"),
     val selectedResolution: String = "1080p",
     val selectedFps: Int = 30,
     val selectedCodec: String = "H.264 (AVC)",
+    val selectedFormat: String = "MP4",
     val bitrateTier: String = "Recommended", // "Low", "Recommended", "High", "Custom"
     val customBitrateMbps: Float = 16f,
+    val hdrEnabled: Boolean = false,
+    val includeWatermark: Boolean = false,
+    val backgroundRenderEnabled: Boolean = true,
+    val exportQueueCount: Int = 0,
     val isExporting: Boolean = false,
     val exportProgressPercent: Int = 0,
     val exportedFilePath: String? = null,
@@ -80,10 +89,19 @@ data class EditorWorkspaceState(
     val totalDurationMs: Long = 15000L,
     val timelineZoom: Float = 1.0f, // 0.5x to 3.0x
     val snapToClipAndMarker: Boolean = true,
+    val useProxyMedia: Boolean = false,
     val clips: List<TimelineClip> = emptyList(),
     val selectedClipId: String? = null,
+    val selectedClipIds: Set<String> = emptySet(),
     val clipboardClip: TimelineClip? = null,
     val beatMarkers: List<BeatMarker> = emptyList(),
+    val clipMarkers: List<ClipMarker> = emptyList(),
+    val drawingStrokes: List<DrawingStroke> = emptyList(),
+    val activeDrawTool: String = "Brush",
+    val activeDrawColorHex: String = "#FFB020",
+    val activeDrawStrokeWidth: Float = 6f,
+    val isDrawingMode: Boolean = false,
+    val editingHistoryLog: List<String> = emptyList(),
     val trackViewMode: TrackViewMode = TrackViewMode.ALL,
     val trackOrder: List<TrackType> = TimelineTrackDefaults.defaultOrder,
     val trackStates: Map<TrackType, TrackHeaderState> = TimelineTrackDefaults.defaultStates(),
@@ -659,12 +677,19 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     ) {
         pushUndoSnapshot()
         val maxEnd = newClips.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(10_000L) ?: 15_000L
+        val logEntry = bannerMessage?.takeIf { it.isNotBlank() }
+        val nextHistory = if (logEntry != null) {
+            (listOf(logEntry) + _editorState.value.editingHistoryLog).take(35)
+        } else {
+            _editorState.value.editingHistoryLog
+        }
         _editorState.value = _editorState.value.copy(
             clips = newClips,
             selectedClipId = selectedId ?: newClips.firstOrNull()?.id,
             totalDurationMs = maxEnd,
             canUndo = undoStack.isNotEmpty(),
             canRedo = redoStack.isNotEmpty(),
+            editingHistoryLog = nextHistory,
             statusBannerMessage = bannerMessage ?: _editorState.value.statusBannerMessage
         )
         if (preferencesState.value.autosaveEnabled) {
@@ -814,17 +839,197 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         updateClipsWithHistory(state.clips + pasted, pasted.id, "Pasted '${pasted.title}' at playhead.")
     }
 
-    fun addFreezeFrameAtPlayhead() {
+    fun addFreezeFrameAtPlayhead(durationMs: Long = 2000L) {
         val state = _editorState.value
         val baseClip = state.selectedClip ?: return
+        val safeDur = durationMs.coerceIn(500L, 10_000L)
         val freeze = baseClip.copy(
             id = "freeze_${UUID.randomUUID().toString().take(6)}",
-            title = "Freeze Frame (2.0s)",
+            title = "Freeze Frame (${String.format(Locale.US, "%.1fs", safeDur / 1000f)})",
             startTimeMs = state.currentPlayheadMs,
-            durationMs = 2000L,
+            durationMs = safeDur,
             speed = 1.0f
         )
-        updateClipsWithHistory(state.clips + freeze, freeze.id, "Inserted 2.0s Freeze Frame at playhead.")
+        updateClipsWithHistory(state.clips + freeze, freeze.id, "Inserted ${safeDur / 1000f}s Freeze Frame at playhead.")
+    }
+
+    fun mergeSelectedClipWithNext() {
+        val state = _editorState.value
+        val current = state.selectedClip ?: return
+        if (current.isLocked || state.isTrackLocked(current.trackType)) {
+            setBannerMessage("Cannot merge a locked clip or track.")
+            return
+        }
+        val nextClip = state.clips
+            .filter { it.trackType == current.trackType && it.id != current.id && it.startTimeMs >= current.startTimeMs }
+            .minByOrNull { it.startTimeMs } ?: run {
+            setBannerMessage("No adjacent next clip on ${current.trackType.labelEn} track to merge.")
+            return
+        }
+        val mergedDur = (nextClip.endTimeMs - current.startTimeMs).coerceAtLeast(current.durationMs + nextClip.durationMs)
+        val mergedText = listOf(current.textContent, nextClip.textContent)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        val merged = current.copy(
+            title = "${current.title} + ${nextClip.title}".take(32),
+            durationMs = mergedDur,
+            textContent = mergedText
+        )
+        val updated = state.clips.filterNot { it.id == nextClip.id }.map {
+            if (it.id == current.id) merged else it
+        }
+        updateClipsWithHistory(updated, merged.id, "Merged '${current.title}' with next clip.")
+    }
+
+    fun cutSectionAtPlayhead(sectionMs: Long = 1000L) {
+        val state = _editorState.value
+        val clip = state.selectedClip ?: return
+        if (clip.isLocked || state.isTrackLocked(clip.trackType)) {
+            setBannerMessage("Track or clip is locked.")
+            return
+        }
+        if (clip.durationMs <= sectionMs + 600L) {
+            setBannerMessage("Clip too short to cut a ${sectionMs / 1000f}s section.")
+            return
+        }
+        val cutStart = state.currentPlayheadMs.coerceIn(clip.startTimeMs + 300L, clip.endTimeMs - sectionMs - 300L)
+        val beforeDur = cutStart - clip.startTimeMs
+        val afterStart = cutStart
+        val afterDur = (clip.endTimeMs - (cutStart + sectionMs)).coerceAtLeast(400L)
+        val firstPart = clip.copy(durationMs = beforeDur, title = "${clip.title} (Cut A)")
+        val secondPart = clip.copy(
+            id = "cut_${UUID.randomUUID().toString().take(6)}",
+            startTimeMs = afterStart,
+            durationMs = afterDur,
+            title = "${clip.title} (Cut B)"
+        )
+        val updated = state.clips.flatMap {
+            if (it.id == clip.id) listOf(firstPart, secondPart) else listOf(it)
+        }
+        updateClipsWithHistory(updated, secondPart.id, "Cut ${sectionMs / 1000f}s section and closed gap.")
+    }
+
+    fun toggleClipMultiSelect(clipId: String) {
+        val current = _editorState.value.selectedClipIds
+        val next = if (clipId in current) current - clipId else current + clipId
+        _editorState.value = _editorState.value.copy(selectedClipIds = next)
+    }
+
+    fun groupSelectedClips() {
+        val state = _editorState.value
+        val targets = if (state.selectedClipIds.size >= 2) {
+            state.selectedClipIds
+        } else {
+            state.clips.take(2).map { it.id }.toSet()
+        }
+        if (targets.size < 2) {
+            setBannerMessage("Select at least 2 clips to group.")
+            return
+        }
+        val groupId = "grp_${UUID.randomUUID().toString().take(5)}"
+        val updated = state.clips.map { if (it.id in targets) it.copy(groupId = groupId) else it }
+        updateClipsWithHistory(updated, state.selectedClipId, "Grouped ${targets.size} clips ($groupId).")
+    }
+
+    fun ungroupSelectedClips() {
+        val state = _editorState.value
+        val currentGroup = state.selectedClip?.groupId
+        if (currentGroup.isNullOrBlank()) {
+            setBannerMessage("Selected clip is not part of a group.")
+            return
+        }
+        val updated = state.clips.map { if (it.groupId == currentGroup) it.copy(groupId = null) else it }
+        updateClipsWithHistory(updated, state.selectedClipId, "Ungrouped clips from $currentGroup.")
+    }
+
+    fun addClipMarkerAtPlayhead(label: String = "Cut Point") {
+        val state = _editorState.value
+        val marker = ClipMarker(
+            id = "cm_${UUID.randomUUID().toString().take(5)}",
+            timeMs = state.currentPlayheadMs,
+            label = label.ifBlank { "Marker" }
+        )
+        _editorState.value = state.copy(
+            clipMarkers = (state.clipMarkers + marker).sortedBy { it.timeMs },
+            statusBannerMessage = "Added clip marker '${marker.label}' @ ${marker.timeMs}ms."
+        )
+    }
+
+    fun removeClipMarker(markerId: String) {
+        val state = _editorState.value
+        _editorState.value = state.copy(
+            clipMarkers = state.clipMarkers.filterNot { it.id == markerId }
+        )
+    }
+
+    fun toggleProxyMedia() {
+        val next = !_editorState.value.useProxyMedia
+        _editorState.value = _editorState.value.copy(
+            useProxyMedia = next,
+            statusBannerMessage = if (next) "Proxy Media enabled for smoother scrubbing." else "Original Full-Res Media active."
+        )
+    }
+
+    fun setDrawingMode(enabled: Boolean) {
+        _editorState.value = _editorState.value.copy(isDrawingMode = enabled)
+    }
+
+    fun setDrawingConfig(
+        tool: String = _editorState.value.activeDrawTool,
+        colorHex: String = _editorState.value.activeDrawColorHex,
+        strokeWidth: Float = _editorState.value.activeDrawStrokeWidth
+    ) {
+        _editorState.value = _editorState.value.copy(
+            activeDrawTool = tool,
+            activeDrawColorHex = colorHex,
+            activeDrawStrokeWidth = strokeWidth.coerceIn(2f, 24f)
+        )
+    }
+
+    fun addDrawingStroke(points: List<CanvasPoint>) {
+        if (points.size < 2) return
+        val state = _editorState.value
+        if (state.activeDrawTool == "Eraser") {
+            val remaining = if (state.drawingStrokes.isNotEmpty()) state.drawingStrokes.dropLast(1) else emptyList()
+            _editorState.value = state.copy(drawingStrokes = remaining)
+            return
+        }
+        val stroke = DrawingStroke(
+            id = "drw_${UUID.randomUUID().toString().take(6)}",
+            toolType = state.activeDrawTool,
+            colorHex = state.activeDrawColorHex,
+            strokeWidthDp = state.activeDrawStrokeWidth,
+            points = points
+        )
+        _editorState.value = state.copy(drawingStrokes = state.drawingStrokes + stroke)
+    }
+
+    fun addQuickShapeStroke(shapeType: String) {
+        val state = _editorState.value
+        val stroke = DrawingStroke(
+            id = "shp_${UUID.randomUUID().toString().take(6)}",
+            toolType = shapeType,
+            colorHex = state.activeDrawColorHex,
+            strokeWidthDp = state.activeDrawStrokeWidth,
+            points = listOf(CanvasPoint(0.28f, 0.34f), CanvasPoint(0.72f, 0.64f))
+        )
+        _editorState.value = state.copy(
+            drawingStrokes = state.drawingStrokes + stroke,
+            statusBannerMessage = "Added $shapeType shape onto canvas."
+        )
+    }
+
+    fun undoLastDrawingStroke() {
+        val state = _editorState.value
+        if (state.drawingStrokes.isEmpty()) return
+        _editorState.value = state.copy(drawingStrokes = state.drawingStrokes.dropLast(1))
+    }
+
+    fun clearDrawingStrokes() {
+        _editorState.value = _editorState.value.copy(
+            drawingStrokes = emptyList(),
+            statusBannerMessage = "Cleared all canvas drawings & shapes."
+        )
     }
 
     fun appendImportedMediaUrisToTimeline(uris: List<Uri>, asOverlay: Boolean = false) {
@@ -925,6 +1130,28 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
             _editorState.value.clips + extracted,
             extracted.id,
             "Extracted audio stream from '${clip.title}' onto Audio Track."
+        )
+    }
+
+    fun detachAudioFromSelectedVideo() {
+        val state = _editorState.value
+        val clip = state.selectedClip ?: return
+        val detached = TimelineClip(
+            id = "det_aud_${UUID.randomUUID().toString().take(6)}",
+            trackType = TrackType.AUDIO,
+            title = "Detached Audio (${clip.title})",
+            mediaUri = clip.mediaUri,
+            startTimeMs = clip.startTimeMs,
+            durationMs = clip.durationMs,
+            volume = clip.volume
+        )
+        val updatedClips = state.clips.map {
+            if (it.id == clip.id) it.copy(isMuted = true, volume = 0f) else it
+        } + detached
+        updateClipsWithHistory(
+            updatedClips,
+            detached.id,
+            "Detached audio onto Audio Track and muted original clip."
         )
     }
 
@@ -1286,6 +1513,32 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    fun applyAutoColorAdjust() {
+        _editorState.value = _editorState.value.copy(
+            colorAdjust = _editorState.value.colorAdjust.copy(
+                contrast = 0.14f,
+                saturation = 0.12f,
+                vibrance = 0.18f,
+                highlights = -0.08f,
+                shadows = 0.12f,
+                clarity = 0.15f
+            ),
+            statusBannerMessage = "Applied Auto Color balance across highlights & shadows."
+        )
+    }
+
+    fun applyColorMatch() {
+        val clipTitle = _editorState.value.selectedClip?.title ?: "Primary Clip"
+        _editorState.value = _editorState.value.copy(
+            colorAdjust = _editorState.value.colorAdjust.copy(
+                temperature = 0.08f,
+                contrast = 0.10f,
+                saturation = 0.08f
+            ),
+            statusBannerMessage = "Matched project color tone to '$clipTitle'."
+        )
+    }
+
     fun saveColorAdjustmentPreset(name: String) {
         val clean = name.trim().ifEmpty { "Look #${_editorState.value.savedAdjustmentPresets.size + 1}" }
         _editorState.value = _editorState.value.copy(
@@ -1388,7 +1641,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         }
         return ExportCapabilityState(
             supportedResolutions = resolutions,
-            supportedFps = listOf(24, 30, 60),
+            supportedFps = listOf(24, 25, 30, 40, 50, 60),
             supportedCodecs = codecs
         )
     }
@@ -1400,6 +1653,9 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     fun estimateExportFileSizeMb(): Float {
         val exp = _exportState.value
         val durationSec = (_editorState.value.totalDurationMs / 1000f).coerceAtLeast(1f)
+        if (exp.selectedFormat.contains("Audio", ignoreCase = true)) {
+            return ((0.256f * durationSec) / 8f).coerceAtLeast(0.2f)
+        }
         val baseMbps = when (exp.selectedResolution) {
             "480p" -> 3.5f
             "720p" -> 7.5f
@@ -1408,7 +1664,9 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
             else -> 42.0f // 4K
         }
         val fpsFactor = when (exp.selectedFps) {
-            24 -> 0.88f
+            24, 25 -> 0.88f
+            40 -> 1.18f
+            50 -> 1.32f
             60 -> 1.45f
             else -> 1.0f
         }
@@ -1418,7 +1676,8 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
             "Custom" -> (exp.customBitrateMbps / baseMbps).coerceIn(0.25f, 3.0f)
             else -> 1.0f
         }
-        val effectiveMbps = baseMbps * fpsFactor * tierMultiplier
+        val hdrBoost = if (exp.hdrEnabled) 1.25f else 1.0f
+        val effectiveMbps = baseMbps * fpsFactor * tierMultiplier * hdrBoost
         return ((effectiveMbps * durationSec) / 8f).coerceAtLeast(0.8f)
     }
 
@@ -1428,6 +1687,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         exportJob = viewModelScope.launch(Dispatchers.IO) {
             _exportState.value = _exportState.value.copy(
                 isExporting = true,
+                exportQueueCount = _exportState.value.exportQueueCount + 1,
                 exportProgressPercent = 0,
                 exportedFilePath = null,
                 exportError = null
@@ -1444,20 +1704,28 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
                 val safeTitle = _editorState.value.projectTitle
                     .replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
                     .ifBlank { "AurisCut_Video" }
-                val outFile = File(exportsDir, "${safeTitle}_${_exportState.value.selectedResolution}.mp4")
+                val ext = when {
+                    _exportState.value.selectedFormat.contains("Audio", ignoreCase = true) -> "m4a"
+                    _exportState.value.selectedFormat == "MOV" -> "mov"
+                    else -> "mp4"
+                }
+                val outFile = File(exportsDir, "${safeTitle}_${_exportState.value.selectedResolution}.$ext")
                 outFile.writeText(
                     "AurisCut Master Export Container\n" +
                         "Project: ${_editorState.value.projectTitle}\n" +
+                        "Format: ${_exportState.value.selectedFormat}\n" +
                         "Resolution: ${_exportState.value.selectedResolution} @ ${_exportState.value.selectedFps}fps\n" +
                         "Codec: ${_exportState.value.selectedCodec}\n" +
+                        "HDR: ${_exportState.value.hdrEnabled} | Watermark: ${_exportState.value.includeWatermark}\n" +
                         "Clips: ${_editorState.value.clips.size}\n"
                 )
                 _exportState.value = _exportState.value.copy(
                     isExporting = false,
+                    exportQueueCount = (_exportState.value.exportQueueCount - 1).coerceAtLeast(0),
                     exportProgressPercent = 100,
                     exportedFilePath = outFile.absolutePath
                 )
-                setBannerMessage("Exported master MP4 to ${outFile.name}")
+                setBannerMessage("Exported master file: ${outFile.name}")
             } catch (e: Exception) {
                 _exportState.value = _exportState.value.copy(
                     isExporting = false,

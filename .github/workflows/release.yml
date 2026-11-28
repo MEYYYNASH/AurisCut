@@ -87,7 +87,8 @@ jobs:
           fi
 
           if [ -n "${{ inputs.tag }}" ]; then
-            RELEASE_TAG="${{ inputs.tag }}"
+            RAW_TAG="${{ inputs.tag }}"
+            RELEASE_TAG="v${RAW_TAG#v}"
           elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             RELEASE_TAG="${GITHUB_REF_NAME}"
           else
@@ -250,6 +251,34 @@ jobs:
           VERSIONED_APK: ${{ steps.package.outputs.versioned_apk }}
           SHA256: ${{ steps.package.outputs.sha256 }}
         run: |
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          CERT_SHA256=""
+          if [ -n "$APKSIGNER" ]; then
+            CERT_SHA256=$("$APKSIGNER" verify --print-certs "dist/${VERSIONED_APK}" 2>/dev/null | awk '/certificate SHA-256 digest:/ {print $NF; exit}' || true)
+          fi
+          if [ -z "$CERT_SHA256" ]; then
+            CERT_SHA256=$(keytool -printcert -jarfile "dist/${VERSIONED_APK}" 2>/dev/null | awk '/SHA256:/ {print $2; exit}' || true)
+          fi
+          CERT_SHA256="${CERT_SHA256:-unknown}"
+          echo "Signing Certificate SHA-256: ${CERT_SHA256}"
+
+          SIGNING_NOTE=""
+          if [ "${{ steps.keystore.outputs.ephemeral_keystore }}" = "true" ]; then
+            SIGNING_NOTE="> **Note:** Built with an ephemeral CI keystore (\`${CERT_SHA256}\`). If upgrading from a build signed with a different key results in a package conflict, save the APK, uninstall the prior build once, and install this APK. Configure \`KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, and \`KEY_PASSWORD\` repository secrets for seamless in-place OTA upgrades."
+          else
+            SIGNING_NOTE="Signed with persistent upload keystore (\`${CERT_SHA256}\`)."
+          fi
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### AurisCut ${RELEASE_TAG} (Build ${VERSION_CODE})"
+              echo "- **APK**: \`${VERSIONED_APK}\`"
+              echo "- **APK SHA-256**: \`${SHA256}\`"
+              echo "- **Signing Cert SHA-256**: \`${CERT_SHA256}\`"
+              echo "- ${SIGNING_NOTE}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
           RELEASE_TITLE="AurisCut ${RELEASE_TAG} (Build ${VERSION_CODE})"
           NOTES_BODY=$(python3 -c 'import json; d=json.load(open("version.json")); print("\n".join(f"- {n}" for n in d.get("notes", [])))')
           cat > dist/RELEASE_NOTES.md <<EOF
@@ -258,6 +287,9 @@ jobs:
           versionCode: ${VERSION_CODE}
           Release Date: ${{ steps.meta.outputs.release_date }}
           SHA-256: \`${SHA256}\`
+          Signing Cert SHA-256: \`${CERT_SHA256}\`
+
+          ${SIGNING_NOTE}
 
           ### What's New
           ${NOTES_BODY}
@@ -310,6 +342,7 @@ jobs:
             cp /tmp/version.json.next version.json
             git add version.json
             git commit -m "chore(release): update version.json for ${{ steps.meta.outputs.release_tag }} [skip ci]"
+            git pull --rebase origin "${DEFAULT_BRANCH}" || true
             git push origin "HEAD:${DEFAULT_BRANCH}"
           else
             echo "version.json unchanged; nothing to commit."

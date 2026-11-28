@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.ContentCut
@@ -69,7 +71,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,9 +85,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +101,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.model.CanvasPoint
+import com.example.model.DrawingStroke
 import com.example.model.EditorBottomSheetType
 import com.example.model.TimelineClip
 import com.example.model.TrackType
@@ -106,6 +119,11 @@ import com.example.viewmodel.AurisCutViewModel
 import com.example.viewmodel.EditorWorkspaceState
 import com.example.viewmodel.ExportCapabilityState
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 
 @Composable
 fun EditorWorkspaceScreen(
@@ -187,6 +205,8 @@ fun EditorWorkspaceScreen(
         ) {
             VideoPreviewCanvas(
                 state = state,
+                onAddDrawingStroke = { points -> viewModel.addDrawingStroke(points) },
+                onDisableDrawingMode = { viewModel.setDrawingMode(false) },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -414,6 +434,8 @@ private fun EditorTopBar(
 @Composable
 private fun VideoPreviewCanvas(
     state: EditorWorkspaceState,
+    onAddDrawingStroke: (List<CanvasPoint>) -> Unit = {},
+    onDisableDrawingMode: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = AurisTheme.colors
@@ -459,6 +481,7 @@ private fun VideoPreviewCanvas(
         "1:1" -> 1f
         "4:3" -> 4f / 3f
         "3:4" -> 3f / 4f
+        "2:1" -> 2f
         "21:9" -> 21f / 9f
         else -> 9f / 16f
     }
@@ -469,33 +492,91 @@ private fun VideoPreviewCanvas(
         buildLiveColorFilter(state)
     }
 
+    val livePoints = remember { mutableStateListOf<CanvasPoint>() }
+
     Box(
         modifier = modifier.padding(10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .aspectRatio(aspectFloat, matchHeightConstraintsFirst = true)
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    when (state.canvasConfig.backgroundType) {
-                        "Gradient" -> Brush.linearGradient(
-                            listOf(Color(0xFF1F1D2B), Color(0xFF2B2214), Color(0xFF141414))
-                        )
-                        else -> Brush.verticalGradient(
-                            listOf(colors.surface, colors.bg)
+        val solidColor = parseHexColorSafe(state.canvasConfig.backgroundColorHex, colors.bg)
+        val viewportModifier = Modifier
+            .fillMaxHeight()
+            .aspectRatio(aspectFloat, matchHeightConstraintsFirst = true)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                when (state.canvasConfig.backgroundType) {
+                    "Gradient" -> Brush.linearGradient(
+                        listOf(Color(0xFF1F1D2B), Color(0xFF2B2214), Color(0xFF141414))
+                    )
+                    "Solid" -> Brush.verticalGradient(listOf(solidColor, solidColor))
+                    else -> Brush.verticalGradient(listOf(colors.surface, colors.bg))
+                }
+            )
+            .border(
+                width = if (state.isDrawingMode) 2.dp else 1.dp,
+                color = if (state.isDrawingMode) colors.amber else colors.divider,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .let { base ->
+                if (state.isDrawingMode) {
+                    base.pointerInput(
+                        state.isDrawingMode,
+                        state.activeDrawTool,
+                        state.activeDrawColorHex,
+                        state.activeDrawStrokeWidth
+                    ) {
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                livePoints.clear()
+                                livePoints.add(
+                                    CanvasPoint(
+                                        x = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                        y = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    )
+                                )
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                livePoints.add(
+                                    CanvasPoint(
+                                        x = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                        y = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    )
+                                )
+                            },
+                            onDragEnd = {
+                                if (livePoints.size >= 2) {
+                                    onAddDrawingStroke(livePoints.toList())
+                                }
+                                livePoints.clear()
+                            },
+                            onDragCancel = {
+                                livePoints.clear()
+                            }
                         )
                     }
-                )
-                .border(1.dp, colors.divider, RoundedCornerShape(16.dp)),
+                } else {
+                    base
+                }
+            }
+
+        Box(
+            modifier = viewportModifier,
             contentAlignment = Alignment.Center
         ) {
-            val clipScale = activeVideoClip?.scale ?: 1f
+            val motionZoom = when (activeVideoClip?.photoMotionPreset) {
+                "Zoom In", "Ken Burns Subtle" -> 1.08f
+                "Zoom Out" -> 0.94f
+                else -> 1f
+            }
+            val clipScale = (activeVideoClip?.scale ?: 1f) * motionZoom
             val clipRot = activeVideoClip?.rotationDegrees ?: 0f
             val flipX = if (activeVideoClip?.flipHorizontal == true) -1f else 1f
             val flipY = if (activeVideoClip?.flipVertical == true) -1f else 1f
             val clipAlpha = activeVideoClip?.opacity ?: 1f
+            val clipTransX = (activeVideoClip?.posX ?: 0f) * 80f
+            val clipTransY = (activeVideoClip?.posY ?: 0f) * 80f
+            val clipPerspTilt = activeVideoClip?.perspectiveTilt ?: 0f
 
             val imageModifier = Modifier
                 .fillMaxSize()
@@ -503,15 +584,24 @@ private fun VideoPreviewCanvas(
                     scaleX = clipScale * flipX,
                     scaleY = clipScale * flipY,
                     rotationZ = clipRot,
+                    rotationX = clipPerspTilt,
+                    translationX = clipTransX,
+                    translationY = clipTransY,
                     alpha = clipAlpha
                 )
+
+            val resolvedScale = when (state.canvasConfig.scaleMode) {
+                "Fill" -> ContentScale.Crop
+                "Stretch" -> ContentScale.FillBounds
+                else -> ContentScale.Fit
+            }
 
             if (!activeVideoClip?.mediaUri.isNullOrBlank()) {
                 AsyncImage(
                     model = activeVideoClip?.mediaUri,
                     contentDescription = activeVideoClip?.title,
                     modifier = imageModifier,
-                    contentScale = if (state.canvasConfig.scaleMode == "Fill") ContentScale.Crop else ContentScale.Fit,
+                    contentScale = resolvedScale,
                     colorFilter = colorFilter
                 )
             } else {
@@ -562,6 +652,11 @@ private fun VideoPreviewCanvas(
             }
 
             if (activeOverlayClip != null) {
+                val overlayShape = if (activeOverlayClip.maskShape == "Circle" || activeOverlayClip.maskShape == "Oval") {
+                    CircleShape
+                } else {
+                    RoundedCornerShape(12.dp)
+                }
                 Box(
                     modifier = Modifier
                         .size(110.dp)
@@ -572,16 +667,9 @@ private fun VideoPreviewCanvas(
                             rotationZ = activeOverlayClip.rotationDegrees,
                             alpha = activeOverlayClip.opacity
                         )
-                        .clip(
-                            if (activeOverlayClip.maskShape == "Circle") CircleShape
-                            else RoundedCornerShape(12.dp)
-                        )
+                        .clip(overlayShape)
                         .background(colors.surface2)
-                        .border(
-                            1.5.dp,
-                            colors.amber,
-                            if (activeOverlayClip.maskShape == "Circle") CircleShape else RoundedCornerShape(12.dp)
-                        ),
+                        .border(1.5.dp, colors.amber, overlayShape),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!activeOverlayClip.mediaUri.isNullOrBlank()) {
@@ -645,6 +733,26 @@ private fun VideoPreviewCanvas(
                 }
             }
 
+            // Freehand Drawing Strokes & Geometric Shapes Overlay
+            if (state.drawingStrokes.isNotEmpty() || livePoints.size >= 2) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    state.drawingStrokes.forEach { stroke ->
+                        drawCanvasStroke(stroke)
+                    }
+                    if (livePoints.size >= 2) {
+                        drawCanvasStroke(
+                            DrawingStroke(
+                                id = "live",
+                                toolType = state.activeDrawTool,
+                                colorHex = state.activeDrawColorHex,
+                                strokeWidthDp = state.activeDrawStrokeWidth,
+                                points = livePoints
+                            )
+                        )
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -662,20 +770,31 @@ private fun VideoPreviewCanvas(
                         else -> KhmerKantumruyFontFamily
                     }
                     val textColor = parseHexColorSafe(textClip.textColorHex, Color.White)
+                        .copy(alpha = textClip.textOpacity.coerceIn(0.15f, 1f))
+                    val textAlign = when (textClip.textAlignment) {
+                        "Start" -> TextAlign.Start
+                        "End" -> TextAlign.End
+                        else -> TextAlign.Center
+                    }
+                    val speakerPrefix = textClip.speakerLabel.takeIf { it.isNotBlank() }?.let { "$it: " }.orEmpty()
+                    val displayText = speakerPrefix + textClip.textContent.ifBlank { textClip.title }
                     Surface(
                         color = if (textClip.isKaraokeHighlight) Color(0xCC141414) else Color(0x88141414),
                         shape = RoundedCornerShape(10.dp),
-                        border = if (textClip.isKaraokeHighlight) {
-                            BorderStroke(1.dp, colors.amber.copy(alpha = 0.7f))
-                        } else null
+                        border = when {
+                            textClip.isKaraokeHighlight -> BorderStroke(1.dp, colors.amber.copy(alpha = 0.7f))
+                            textClip.glowIntensity > 0.2f -> BorderStroke(1.dp, textColor.copy(alpha = 0.55f))
+                            else -> null
+                        }
                     ) {
                         Text(
-                            text = textClip.textContent.ifBlank { textClip.title },
+                            text = displayText,
                             fontFamily = fontFamily,
                             fontSize = textClip.fontSizeSp.coerceIn(14f, 34f).sp,
+                            letterSpacing = textClip.letterSpacingSp.sp,
                             color = textColor,
                             fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
+                            textAlign = textAlign,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
@@ -733,6 +852,125 @@ private fun VideoPreviewCanvas(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
+            }
+        }
+
+        if (state.isDrawingMode) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .aurisClickable(onClick = onDisableDrawingMode)
+                    .testTag("preview_draw_done_button"),
+                color = colors.amber,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(
+                    text = "${state.activeDrawTool} • Done",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onAmber,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawCanvasStroke(stroke: DrawingStroke) {
+    if (stroke.points.isEmpty()) return
+    val color = parseHexColorSafe(stroke.colorHex, Color(0xFFFFB020))
+    val widthPx = stroke.strokeWidthDp.dp.toPx()
+
+    when (stroke.toolType) {
+        "Rectangle" -> {
+            val p1 = stroke.points.first()
+            val p2 = stroke.points.last()
+            val left = min(p1.x, p2.x) * size.width
+            val top = min(p1.y, p2.y) * size.height
+            val w = kotlin.math.abs(p2.x - p1.x) * size.width
+            val h = kotlin.math.abs(p2.y - p1.y) * size.height
+            drawRect(color = color, topLeft = Offset(left, top), size = Size(w, h), style = Stroke(width = widthPx))
+        }
+        "Circle" -> {
+            val p1 = stroke.points.first()
+            val p2 = stroke.points.last()
+            val left = min(p1.x, p2.x) * size.width
+            val top = min(p1.y, p2.y) * size.height
+            val w = kotlin.math.abs(p2.x - p1.x) * size.width
+            val h = kotlin.math.abs(p2.y - p1.y) * size.height
+            drawOval(color = color, topLeft = Offset(left, top), size = Size(w, h), style = Stroke(width = widthPx))
+        }
+        "Line" -> {
+            val p1 = stroke.points.first()
+            val p2 = stroke.points.last()
+            drawLine(
+                color = color,
+                start = Offset(p1.x * size.width, p1.y * size.height),
+                end = Offset(p2.x * size.width, p2.y * size.height),
+                strokeWidth = widthPx,
+                cap = StrokeCap.Round
+            )
+        }
+        "Arrow" -> {
+            val p1 = stroke.points.first()
+            val p2 = stroke.points.last()
+            val start = Offset(p1.x * size.width, p1.y * size.height)
+            val end = Offset(p2.x * size.width, p2.y * size.height)
+            drawLine(color = color, start = start, end = end, strokeWidth = widthPx, cap = StrokeCap.Round)
+            val angle = atan2((end.y - start.y).toDouble(), (end.x - start.x).toDouble())
+            val headLen = (widthPx * 3.5f).coerceAtLeast(18f)
+            val a1 = angle - Math.toRadians(32.0)
+            val a2 = angle + Math.toRadians(32.0)
+            drawLine(
+                color = color,
+                start = end,
+                end = Offset(end.x - (headLen * cos(a1)).toFloat(), end.y - (headLen * sin(a1)).toFloat()),
+                strokeWidth = widthPx,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = color,
+                start = end,
+                end = Offset(end.x - (headLen * cos(a2)).toFloat(), end.y - (headLen * sin(a2)).toFloat()),
+                strokeWidth = widthPx,
+                cap = StrokeCap.Round
+            )
+        }
+        "Star" -> {
+            val p1 = stroke.points.first()
+            val p2 = stroke.points.last()
+            val cx = ((p1.x + p2.x) * 0.5f) * size.width
+            val cy = ((p1.y + p2.y) * 0.5f) * size.height
+            val outerR = (kotlin.math.abs(p2.x - p1.x) * size.width * 0.5f).coerceAtLeast(28f)
+            val innerR = outerR * 0.44f
+            val path = Path()
+            for (i in 0 until 10) {
+                val r = if (i % 2 == 0) outerR else innerR
+                val theta = (i * PI / 5.0) - PI / 2.0
+                val x = cx + (r * cos(theta)).toFloat()
+                val y = cy + (r * sin(theta)).toFloat()
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            drawPath(path = path, color = color, style = Stroke(width = widthPx, join = StrokeJoin.Round))
+        }
+        else -> {
+            if (stroke.points.size >= 2) {
+                val path = Path().apply {
+                    val first = stroke.points.first()
+                    moveTo(first.x * size.width, first.y * size.height)
+                    for (i in 1 until stroke.points.size) {
+                        val pt = stroke.points[i]
+                        lineTo(pt.x * size.width, pt.y * size.height)
+                    }
+                }
+                drawPath(
+                    path = path,
+                    color = color,
+                    style = Stroke(width = widthPx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
             }
         }
     }
@@ -1005,7 +1243,8 @@ private fun PrimaryEditorToolbar(
         PrimaryToolItem(EditorBottomSheetType.SPEED, "Speed", "ល្បឿន", Icons.Outlined.Speed, "tool_speed"),
         PrimaryToolItem(EditorBottomSheetType.CANVAS, "Canvas", "ទំហំផ្ទាំង", Icons.Outlined.AspectRatio, "tool_canvas"),
         PrimaryToolItem(EditorBottomSheetType.ADJUST, "Adjust", "កែពណ៌", Icons.Outlined.Tune, "tool_adjust"),
-        PrimaryToolItem(EditorBottomSheetType.STICKERS, "Stickers", "ស្ទីគ័រ", Icons.Outlined.EmojiEmotions, "tool_stickers"),
+        PrimaryToolItem(EditorBottomSheetType.STICKERS, "Shapes/Draw", "រូបរាង", Icons.Outlined.EmojiEmotions, "tool_stickers"),
+        PrimaryToolItem(EditorBottomSheetType.TRACKING, "Tracking", "តាមដាន", Icons.Outlined.CenterFocusStrong, "tool_tracking"),
         PrimaryToolItem(EditorBottomSheetType.AI_TOOLS, "AI Tools", "ឧបករណ៍ AI", Icons.Outlined.AutoAwesome, "tool_ai")
     )
 
