@@ -2,15 +2,15 @@
   "versionName": "1.2.0",
   "versionCode": 6,
   "releaseDate": "2026-11-28",
-  "releaseTimestampMs": 1795862000000,
+  "releaseTimestampMs": 1795863147061,
   "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.2.0/AurisCut-v1.2.0.apk",
-  "sha256": "",
+  "sha256": "9194117ca5dc2a880409d5dcaf96a82fe2b9829b97bd3dfb44db159622b34e40",
   "mandatory": false,
   "notes": [
-    "Fix: Real video and audio playback in the AurisCut studio editor preview",
-    "Feature: Dedicated AudioSessionService for Android audio focus, ducking, and output routing",
-    "Feature: Live audio output route selector (Speaker, Bluetooth, Headphones, USB Audio) and phone volume alert",
-    "Feature: Synchronized multi-track audio playback for music, voiceovers, and synthesized SFX with real detected media durations"
+    "feat: upgrade to v1.2.0 and enhance media playback",
+    "build(ci): improve keystore decoding robustness",
+    "chore(release): bump version to 1.1.9",
+    "ci: improve release workflow and update OTA UI"
   ],
   "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.2.0"
 }
