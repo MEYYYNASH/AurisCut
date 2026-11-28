@@ -5,6 +5,7 @@ import android.media.MediaCodecList
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,6 +17,10 @@ import com.example.data.AurisCutDatabase
 import com.example.data.PreferencesRepository
 import com.example.data.ProjectEntity
 import com.example.data.ProjectRepository
+import com.example.media.AudioSessionService
+import com.example.media.AudioSessionState
+import com.example.media.ensureSynthesizedSfxUri
+import com.example.media.probeMediaUri
 import com.example.model.AurisCutCatalog
 import com.example.model.BeatMarker
 import com.example.model.CanvasConfigState
@@ -45,6 +50,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -168,6 +174,9 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     private val _isInitialDataReady = MutableStateFlow(false)
     val isInitialDataReady: StateFlow<Boolean> = _isInitialDataReady.asStateFlow()
 
+    val audioSessionService = AudioSessionService(application)
+    val audioSessionState: StateFlow<AudioSessionState> = audioSessionService.state
+
     // Undo / Redo snapshot stacks
     private val undoStack = ArrayDeque<List<TimelineClip>>()
     private val redoStack = ArrayDeque<List<TimelineClip>>()
@@ -180,6 +189,16 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     private var textToSpeech: TextToSpeech? = null
 
     init {
+        audioSessionService.bindPlaybackCallbacks(
+            isPlayingProvider = { _editorState.value.isPlaying },
+            onPause = { pausePlayback(userInitiated = false) },
+            onResume = {
+                if (_isEditorOpen.value && !_editorState.value.isPlaying) {
+                    startPlayback()
+                }
+            }
+        )
+
         // Initialize Android TTS engine for voiceover/text-to-speech
         textToSpeech = TextToSpeech(application) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -213,6 +232,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     override fun onCleared() {
         super.onCleared()
         stopVoiceoverRecording(saveClip = false)
+        audioSessionService.release()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
     }
@@ -246,7 +266,9 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         initialBottomSheet: EditorBottomSheetType = EditorBottomSheetType.NONE
     ) {
         viewModelScope.launch {
-            val initialClips = buildInitialClipsFromUris(uris)
+            val initialClips = withContext(Dispatchers.IO) {
+                buildInitialClipsFromUris(uris)
+            }
             val totalDur = initialClips.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(10_000L) ?: 10_000L
             val serialized = serializeClipsToJson(initialClips)
             val entity = ProjectEntity(
@@ -395,17 +417,21 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
 
     private fun startPlayback() {
         playbackJob?.cancel()
-        if (_editorState.value.currentPlayheadMs >= _editorState.value.totalDurationMs) {
+        audioSessionService.activateForPlayback()
+        if (_editorState.value.currentPlayheadMs >= (_editorState.value.totalDurationMs - 40L).coerceAtLeast(0L)) {
             _editorState.value = _editorState.value.copy(currentPlayheadMs = 0L)
         }
         _editorState.value = _editorState.value.copy(isPlaying = true)
         playbackJob = viewModelScope.launch {
-            val stepMs = 33L // ~30fps smooth playhead ticker
+            var lastTickElapsed = SystemClock.elapsedRealtime()
             while (isActive && _editorState.value.isPlaying) {
-                delay(stepMs)
+                delay(32L)
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val deltaMs = (nowElapsed - lastTickElapsed).coerceIn(1L, 120L)
+                lastTickElapsed = nowElapsed
                 val current = _editorState.value
-                val activeClipSpeed = current.selectedClip?.speed ?: 1.0f
-                val nextMs = current.currentPlayheadMs + (stepMs * activeClipSpeed).toLong().coerceAtLeast(8L)
+                if (!current.isPlaying) break
+                val nextMs = current.currentPlayheadMs + deltaMs
                 if (nextMs >= current.totalDurationMs) {
                     val shouldLoop = current.selectedClip?.isLooped == true
                     if (shouldLoop) {
@@ -415,6 +441,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
                             currentPlayheadMs = current.totalDurationMs,
                             isPlaying = false
                         )
+                        audioSessionService.deactivatePlayback(userInitiated = true)
                         break
                     }
                 } else {
@@ -424,9 +451,21 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun pausePlayback() {
+    fun pausePlayback(userInitiated: Boolean = true) {
         playbackJob?.cancel()
         _editorState.value = _editorState.value.copy(isPlaying = false)
+        audioSessionService.deactivatePlayback(userInitiated = userInitiated)
+    }
+
+    fun selectAudioOutputDevice(deviceId: Int?) {
+        audioSessionService.selectPreferredOutputDevice(deviceId)
+        audioSessionService.state.value.lastRouteEventMessage?.let { msg ->
+            setBannerMessage(msg)
+        }
+    }
+
+    fun ensureAudibleSystemMediaVolume() {
+        audioSessionService.ensureAudibleMediaVolume()
     }
 
     fun seekPlayhead(targetMs: Long) {
@@ -541,6 +580,41 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
                 "Unmuted ${trackType.labelEn} track."
             }
         )
+    }
+
+    fun togglePreviewAudioMute() {
+        val state = _editorState.value
+        val videoTrackState = state.trackStates[TrackType.VIDEO]
+            ?: TrackHeaderState(heightDp = TimelineTrackDefaults.defaultHeightDp(TrackType.VIDEO))
+        val activeVideoClip = state.clips
+            .filter { it.trackType == TrackType.VIDEO && !it.isHidden }
+            .firstOrNull { state.currentPlayheadMs in it.startTimeMs until it.endTimeMs }
+            ?: state.clips.firstOrNull { it.trackType == TrackType.VIDEO && !it.isHidden }
+        val isClipMuted = activeVideoClip?.isMuted == true || (activeVideoClip?.volume ?: 1f) <= 0.01f
+
+        if (videoTrackState.isMuted || isClipMuted) {
+            val updatedTracks = state.trackStates.toMutableMap().apply {
+                put(TrackType.VIDEO, videoTrackState.copy(isMuted = false))
+            }
+            val updatedClips = if (activeVideoClip != null && isClipMuted) {
+                state.clips.map { clip ->
+                    if (clip.id == activeVideoClip.id) {
+                        clip.copy(isMuted = false, volume = if (clip.volume <= 0.01f) 1.0f else clip.volume)
+                    } else {
+                        clip
+                    }
+                }
+            } else {
+                state.clips
+            }
+            _editorState.value = state.copy(
+                trackStates = updatedTracks,
+                clips = updatedClips,
+                statusBannerMessage = "Sound enabled."
+            )
+        } else {
+            toggleTrackMute(TrackType.VIDEO)
+        }
     }
 
     fun toggleTrackLock(trackType: TrackType) {
@@ -1034,43 +1108,72 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
 
     fun appendImportedMediaUrisToTimeline(uris: List<Uri>, asOverlay: Boolean = false) {
         if (uris.isEmpty()) return
-        val state = _editorState.value
-        val track = if (asOverlay) TrackType.OVERLAY else TrackType.VIDEO
-        var cursorMs = if (asOverlay) {
-            state.currentPlayheadMs
-        } else {
-            state.clips.filter { it.trackType == TrackType.VIDEO }.maxOfOrNull { it.endTimeMs } ?: 0L
-        }
-        val newClips = uris.mapIndexed { idx, uri ->
-            val clip = TimelineClip(
-                id = "media_${UUID.randomUUID().toString().take(6)}",
-                trackType = track,
-                title = if (asOverlay) "PIP Overlay ${idx + 1}" else "Media Clip ${state.clips.size + idx + 1}",
-                mediaUri = uri.toString(),
-                startTimeMs = cursorMs,
-                durationMs = 5000L,
-                scale = if (asOverlay) 0.55f else 1.0f
+        val appContext = getApplication<Application>()
+        viewModelScope.launch {
+            val probedList = withContext(Dispatchers.IO) {
+                uris.map { uri -> uri to probeMediaUri(appContext, uri) }
+            }
+            val state = _editorState.value
+            val track = if (asOverlay) TrackType.OVERLAY else TrackType.VIDEO
+            var cursorMs = if (asOverlay) {
+                state.currentPlayheadMs
+            } else {
+                state.clips.filter { it.trackType == TrackType.VIDEO }.maxOfOrNull { it.endTimeMs } ?: 0L
+            }
+            val newClips = probedList.mapIndexed { idx, (uri, probe) ->
+                val clipDurationMs = (probe.durationMs ?: 5000L).coerceIn(1000L, 600_000L)
+                val cleanTitle = probe.displayName
+                    ?.substringBeforeLast('.')
+                    ?.takeIf { it.isNotBlank() }
+                    ?.take(28)
+                    ?: if (asOverlay) "PIP Overlay ${idx + 1}" else "Media Clip ${state.clips.size + idx + 1}"
+                val clip = TimelineClip(
+                    id = "media_${UUID.randomUUID().toString().take(6)}",
+                    trackType = track,
+                    title = cleanTitle,
+                    mediaUri = uri.toString(),
+                    startTimeMs = cursorMs,
+                    durationMs = clipDurationMs,
+                    trimInMs = 0L,
+                    trimOutMs = clipDurationMs,
+                    scale = if (asOverlay) 0.55f else 1.0f
+                )
+                cursorMs += clipDurationMs
+                clip
+            }
+            updateClipsWithHistory(
+                state.clips + newClips,
+                newClips.first().id,
+                "Added ${newClips.size} ${if (asOverlay) "PIP overlay" else "media"} clip(s)."
             )
-            cursorMs += 5000L
-            clip
         }
-        updateClipsWithHistory(
-            state.clips + newClips,
-            newClips.first().id,
-            "Added ${newClips.size} ${if (asOverlay) "PIP overlay" else "video"} clip(s)."
-        )
     }
 
     fun replaceSelectedClipMedia(uri: Uri) {
         val clip = _editorState.value.selectedClip ?: return
-        val updated = _editorState.value.clips.map {
-            if (it.id == clip.id) {
-                it.copy(mediaUri = uri.toString(), title = "${it.title} (Replaced)")
-            } else {
-                it
+        val appContext = getApplication<Application>()
+        viewModelScope.launch {
+            val probe = withContext(Dispatchers.IO) { probeMediaUri(appContext, uri) }
+            val currentState = _editorState.value
+            val targetClip = currentState.clips.firstOrNull { it.id == clip.id } ?: return@launch
+            val newDur = (probe.durationMs ?: targetClip.durationMs).coerceIn(1000L, 600_000L)
+            val newTitle = probe.displayName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }?.take(28)
+                ?: "${targetClip.title} (Replaced)"
+            val updated = currentState.clips.map {
+                if (it.id == targetClip.id) {
+                    it.copy(
+                        mediaUri = uri.toString(),
+                        title = newTitle,
+                        durationMs = newDur,
+                        trimInMs = 0L,
+                        trimOutMs = newDur
+                    )
+                } else {
+                    it
+                }
             }
+            updateClipsWithHistory(updated, targetClip.id, "Replaced media source with '$newTitle'.")
         }
-        updateClipsWithHistory(updated, clip.id, "Replaced media source for '${clip.title}'.")
     }
 
     fun mutateSelectedClip(description: String, transform: (TimelineClip) -> TimelineClip) {
@@ -1091,28 +1194,36 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     // =========================================================================
 
     fun addAudioFileUriToTimeline(uri: Uri, displayName: String? = null) {
-        val state = _editorState.value
-        val label = displayName?.takeIf { it.isNotBlank() }
-            ?: uri.lastPathSegment?.substringAfterLast('/')
-            ?: "Audio Track"
-        val cursorMs = state.clips
-            .filter { it.trackType == TrackType.AUDIO }
-            .maxOfOrNull { it.endTimeMs } ?: 0L
-        val audioClip = TimelineClip(
-            id = "aud_${UUID.randomUUID().toString().take(6)}",
-            trackType = TrackType.AUDIO,
-            title = label.take(32),
-            mediaUri = uri.toString(),
-            startTimeMs = cursorMs,
-            durationMs = 15_000L,
-            fadeInMs = 300L,
-            fadeOutMs = 500L
-        )
-        updateClipsWithHistory(
-            state.clips + audioClip,
-            audioClip.id,
-            "Imported audio '${audioClip.title}' to Audio Track."
-        )
+        val appContext = getApplication<Application>()
+        viewModelScope.launch {
+            val probe = withContext(Dispatchers.IO) { probeMediaUri(appContext, uri) }
+            val state = _editorState.value
+            val label = displayName?.takeIf { it.isNotBlank() }
+                ?: probe.displayName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+                ?: uri.lastPathSegment?.substringAfterLast('/')
+                ?: "Audio Track"
+            val audioDurMs = (probe.durationMs ?: 15_000L).coerceIn(1000L, 600_000L)
+            val cursorMs = state.clips
+                .filter { it.trackType == TrackType.AUDIO }
+                .maxOfOrNull { it.endTimeMs } ?: 0L
+            val audioClip = TimelineClip(
+                id = "aud_${UUID.randomUUID().toString().take(6)}",
+                trackType = TrackType.AUDIO,
+                title = label.take(32),
+                mediaUri = uri.toString(),
+                startTimeMs = cursorMs,
+                durationMs = audioDurMs,
+                trimInMs = 0L,
+                trimOutMs = audioDurMs,
+                fadeInMs = 300L,
+                fadeOutMs = 500L
+            )
+            updateClipsWithHistory(
+                state.clips + audioClip,
+                audioClip.id,
+                "Imported audio '${audioClip.title}' to Audio Track."
+            )
+        }
     }
 
     fun extractAudioFromSelectedVideo() {
@@ -1156,19 +1267,31 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun addSoundEffectAtPlayhead(sfxName: String) {
-        val state = _editorState.value
-        val sfx = TimelineClip(
-            id = "sfx_${UUID.randomUUID().toString().take(6)}",
-            trackType = TrackType.AUDIO,
-            title = "SFX: $sfxName",
-            startTimeMs = state.currentPlayheadMs,
-            durationMs = 2200L
-        )
-        updateClipsWithHistory(state.clips + sfx, sfx.id, "Inserted '$sfxName' sound effect at playhead.")
+        val appContext = getApplication<Application>()
+        viewModelScope.launch {
+            val sfxUri = withContext(Dispatchers.IO) { ensureSynthesizedSfxUri(appContext, sfxName) }
+            val sfxDurationMs = withContext(Dispatchers.IO) {
+                sfxUri?.let { probeMediaUri(appContext, Uri.parse(it)).durationMs } ?: 1200L
+            }.coerceIn(350L, 4000L)
+            val state = _editorState.value
+            val sfx = TimelineClip(
+                id = "sfx_${UUID.randomUUID().toString().take(6)}",
+                trackType = TrackType.AUDIO,
+                title = "SFX: $sfxName",
+                mediaUri = sfxUri,
+                startTimeMs = state.currentPlayheadMs,
+                durationMs = sfxDurationMs,
+                trimInMs = 0L,
+                trimOutMs = sfxDurationMs
+            )
+            updateClipsWithHistory(state.clips + sfx, sfx.id, "Inserted '$sfxName' sound effect at playhead.")
+        }
     }
 
     fun startVoiceoverRecording() {
         if (_editorState.value.isRecordingVoiceover) return
+        pausePlayback(userInitiated = true)
+        audioSessionService.activateForRecording()
         val context = getApplication<Application>()
         val outDir = File(context.filesDir, "voiceovers").apply { mkdirs() }
         val file = File(outDir, "vo_${System.currentTimeMillis()}.m4a")
@@ -1225,18 +1348,27 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
 
         val state = _editorState.value
         if (!state.isRecordingVoiceover) return
+        audioSessionService.deactivateRecording()
 
         val durMs = (state.recordingElapsedSec.coerceAtLeast(2) * 1000L)
         _editorState.value = state.copy(isRecordingVoiceover = false, recordingElapsedSec = 0)
 
         if (saveClip) {
+            val outFile = voiceOutputFile
+            val playableUri = if (outFile != null && outFile.exists() && outFile.length() > 0L) {
+                Uri.fromFile(outFile).toString()
+            } else {
+                null
+            }
             val voClip = TimelineClip(
                 id = "vo_${UUID.randomUUID().toString().take(6)}",
                 trackType = TrackType.AUDIO,
                 title = "Voiceover (${durMs / 1000}s)",
-                mediaUri = voiceOutputFile?.toURI()?.toString(),
+                mediaUri = playableUri,
                 startTimeMs = state.currentPlayheadMs,
                 durationMs = durMs,
+                trimInMs = 0L,
+                trimOutMs = durMs,
                 voiceEffect = "Studio Enhance"
             )
             updateClipsWithHistory(
@@ -1853,16 +1985,27 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
 
     private fun buildInitialClipsFromUris(uris: List<Uri>): List<TimelineClip> {
         if (uris.isEmpty()) return emptyList()
+        val appContext = getApplication<Application>()
+        var cursorMs = 0L
         return uris.mapIndexed { idx, uri ->
-            TimelineClip(
+            val probe = probeMediaUri(appContext, uri)
+            val durMs = (probe.durationMs ?: 5000L).coerceIn(1000L, 600_000L)
+            val title = probe.displayName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }?.take(28)
+                ?: uri.lastPathSegment?.substringAfterLast('/')?.take(28)
+                ?: "Clip ${idx + 1}"
+            val clip = TimelineClip(
                 id = "vid_${idx + 1}",
                 trackType = TrackType.VIDEO,
-                title = uri.lastPathSegment?.substringAfterLast('/')?.take(28) ?: "Clip ${idx + 1}",
+                title = title,
                 mediaUri = uri.toString(),
-                startTimeMs = idx * 5000L,
-                durationMs = 5000L,
+                startTimeMs = cursorMs,
+                durationMs = durMs,
+                trimInMs = 0L,
+                trimOutMs = durMs,
                 transitionAfter = if (idx < uris.lastIndex) "Crossfade" else "None"
             )
+            cursorMs += durMs
+            clip
         }
     }
 
@@ -1897,8 +2040,13 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
                 put("mediaUri", c.mediaUri ?: "")
                 put("startTimeMs", c.startTimeMs)
                 put("durationMs", c.durationMs)
+                put("trimInMs", c.trimInMs)
+                put("trimOutMs", c.trimOutMs)
                 put("speed", c.speed.toDouble())
                 put("volume", c.volume.toDouble())
+                put("fadeInMs", c.fadeInMs)
+                put("fadeOutMs", c.fadeOutMs)
+                put("stereoBalance", c.stereoBalance.toDouble())
                 put("opacity", c.opacity.toDouble())
                 put("rotationDegrees", c.rotationDegrees.toDouble())
                 put("scale", c.scale.toDouble())
@@ -1928,6 +2076,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
                 } catch (_: Exception) {
                     TrackType.VIDEO
                 }
+                val durMs = obj.optLong("durationMs", 5000L)
                 list.add(
                     TimelineClip(
                         id = obj.optString("id", "clip_$i"),
@@ -1935,9 +2084,14 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
                         title = obj.optString("title", "Clip ${i + 1}"),
                         mediaUri = obj.optString("mediaUri", "").ifBlank { null },
                         startTimeMs = obj.optLong("startTimeMs", 0L),
-                        durationMs = obj.optLong("durationMs", 5000L),
+                        durationMs = durMs,
+                        trimInMs = obj.optLong("trimInMs", 0L),
+                        trimOutMs = obj.optLong("trimOutMs", durMs),
                         speed = obj.optDouble("speed", 1.0).toFloat(),
                         volume = obj.optDouble("volume", 1.0).toFloat(),
+                        fadeInMs = obj.optLong("fadeInMs", 0L),
+                        fadeOutMs = obj.optLong("fadeOutMs", 0L),
+                        stereoBalance = obj.optDouble("stereoBalance", 0.0).toFloat(),
                         opacity = obj.optDouble("opacity", 1.0).toFloat(),
                         rotationDegrees = obj.optDouble("rotationDegrees", 0.0).toFloat(),
                         scale = obj.optDouble("scale", 1.0).toFloat(),

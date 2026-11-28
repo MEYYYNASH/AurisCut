@@ -60,8 +60,15 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.BluetoothAudio
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Speaker
+import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -70,6 +77,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -94,13 +102,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.media.AudioOutputRouteType
+import com.example.media.AudioSessionService
+import com.example.media.AudioSessionState
+import com.example.media.StudioMultiTrackAudioEffect
+import com.example.media.StudioVideoPlayerSurface
+import com.example.media.isVideoMediaUri
 import com.example.model.CanvasPoint
 import com.example.model.DrawingStroke
 import com.example.model.EditorBottomSheetType
@@ -139,6 +155,16 @@ fun EditorWorkspaceScreen(
     val colors = AurisTheme.colors
     val radius = AurisTheme.radius
     val spacing = AurisTheme.spacing
+    val audioSessionState by viewModel.audioSessionState.collectAsStateWithLifecycle()
+    var showAudioRouteDialog by remember { mutableStateOf(false) }
+
+    // Real multi-track audio playback routed through dedicated AudioSessionService
+    StudioMultiTrackAudioEffect(
+        state = state,
+        audioSessionService = viewModel.audioSessionService,
+        audioSessionState = audioSessionState,
+        onRequestPause = { viewModel.pausePlayback() }
+    )
 
     Column(
         modifier = Modifier
@@ -205,8 +231,15 @@ fun EditorWorkspaceScreen(
         ) {
             VideoPreviewCanvas(
                 state = state,
+                audioSessionService = viewModel.audioSessionService,
+                audioSessionState = audioSessionState,
                 onAddDrawingStroke = { points -> viewModel.addDrawingStroke(points) },
                 onDisableDrawingMode = { viewModel.setDrawingMode(false) },
+                onToggleVideoMute = { viewModel.togglePreviewAudioMute() },
+                onOpenAudioRoutePicker = { showAudioRouteDialog = true },
+                onFixMutedSystemVolume = { viewModel.ensureAudibleSystemMediaVolume() },
+                onTogglePlay = { viewModel.togglePlayback() },
+                onPlaybackError = { err -> viewModel.setBannerMessage(err) },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -298,6 +331,20 @@ fun EditorWorkspaceScreen(
             onRequestImportAudio = onRequestImportAudio,
             onRequestVoicePermissionAndRecord = onRequestVoicePermissionAndRecord,
             onDismiss = { viewModel.openBottomSheet(EditorBottomSheetType.NONE) }
+        )
+    }
+
+    if (showAudioRouteDialog) {
+        AudioOutputRoutingDialog(
+            sessionState = audioSessionState,
+            onSelectOutputDevice = { deviceId ->
+                viewModel.selectAudioOutputDevice(deviceId)
+                showAudioRouteDialog = false
+            },
+            onRaiseSystemVolume = {
+                viewModel.ensureAudibleSystemMediaVolume()
+            },
+            onDismiss = { showAudioRouteDialog = false }
         )
     }
 }
@@ -434,17 +481,25 @@ private fun EditorTopBar(
 @Composable
 private fun VideoPreviewCanvas(
     state: EditorWorkspaceState,
+    audioSessionService: AudioSessionService,
+    audioSessionState: AudioSessionState,
     onAddDrawingStroke: (List<CanvasPoint>) -> Unit = {},
     onDisableDrawingMode: () -> Unit = {},
+    onToggleVideoMute: () -> Unit = {},
+    onOpenAudioRoutePicker: () -> Unit = {},
+    onFixMutedSystemVolume: () -> Unit = {},
+    onTogglePlay: () -> Unit = {},
+    onPlaybackError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = AurisTheme.colors
+    val context = LocalContext.current
 
     val activeVideoClip = if (state.isTrackVisible(TrackType.VIDEO)) {
-        state.clips
-            .filter { it.trackType == TrackType.VIDEO && !it.isHidden }
-            .firstOrNull { state.currentPlayheadMs in it.startTimeMs..it.endTimeMs }
-            ?: state.clips.firstOrNull { it.trackType == TrackType.VIDEO && !it.isHidden }
+        val visibleVideos = state.clips.filter { it.trackType == TrackType.VIDEO && !it.isHidden }
+        visibleVideos.firstOrNull { state.currentPlayheadMs in it.startTimeMs until it.endTimeMs }
+            ?: visibleVideos.firstOrNull { state.currentPlayheadMs == it.endTimeMs }
+            ?: visibleVideos.firstOrNull()
     } else {
         null
     }
@@ -556,7 +611,7 @@ private fun VideoPreviewCanvas(
                         )
                     }
                 } else {
-                    base
+                    base.aurisClickable(onClick = onTogglePlay)
                 }
             }
 
@@ -596,14 +651,31 @@ private fun VideoPreviewCanvas(
                 else -> ContentScale.Fit
             }
 
-            if (!activeVideoClip?.mediaUri.isNullOrBlank()) {
-                AsyncImage(
-                    model = activeVideoClip?.mediaUri,
-                    contentDescription = activeVideoClip?.title,
-                    modifier = imageModifier,
-                    contentScale = resolvedScale,
-                    colorFilter = colorFilter
-                )
+            if (activeVideoClip != null && !activeVideoClip.mediaUri.isNullOrBlank()) {
+                val isVideoSource = remember(activeVideoClip.mediaUri) {
+                    isVideoMediaUri(context, activeVideoClip.mediaUri)
+                }
+                if (isVideoSource) {
+                    StudioVideoPlayerSurface(
+                        clip = activeVideoClip,
+                        isPlaying = state.isPlaying,
+                        playheadMs = state.currentPlayheadMs,
+                        isTrackMuted = state.isTrackMuted(TrackType.VIDEO),
+                        scaleMode = state.canvasConfig.scaleMode,
+                        audioSessionService = audioSessionService,
+                        sessionDuckingMultiplier = audioSessionState.duckingGainMultiplier,
+                        modifier = imageModifier,
+                        onPlaybackError = onPlaybackError
+                    )
+                } else {
+                    AsyncImage(
+                        model = activeVideoClip.mediaUri,
+                        contentDescription = activeVideoClip.title,
+                        modifier = imageModifier,
+                        contentScale = resolvedScale,
+                        colorFilter = colorFilter
+                    )
+                }
             } else {
                 Column(
                     modifier = Modifier
@@ -673,12 +745,28 @@ private fun VideoPreviewCanvas(
                     contentAlignment = Alignment.Center
                 ) {
                     if (!activeOverlayClip.mediaUri.isNullOrBlank()) {
-                        AsyncImage(
-                            model = activeOverlayClip.mediaUri,
-                            contentDescription = activeOverlayClip.title,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
+                        val overlayIsVideo = remember(activeOverlayClip.mediaUri) {
+                            isVideoMediaUri(context, activeOverlayClip.mediaUri)
+                        }
+                        if (overlayIsVideo) {
+                            StudioVideoPlayerSurface(
+                                clip = activeOverlayClip,
+                                isPlaying = state.isPlaying,
+                                playheadMs = state.currentPlayheadMs,
+                                isTrackMuted = state.isTrackMuted(TrackType.OVERLAY),
+                                scaleMode = "Fill",
+                                audioSessionService = audioSessionService,
+                                sessionDuckingMultiplier = audioSessionState.duckingGainMultiplier,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            AsyncImage(
+                                model = activeOverlayClip.mediaUri,
+                                contentDescription = activeOverlayClip.title,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                     } else {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -838,6 +926,84 @@ private fun VideoPreviewCanvas(
                     color = colors.text,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
+            }
+            val videoTrackMuted = state.isTrackMuted(TrackType.VIDEO)
+            val activeClipMuted = activeVideoClip?.isMuted == true || (activeVideoClip?.volume ?: 1f) <= 0.01f
+            val soundMuted = videoTrackMuted || activeClipMuted
+            Surface(
+                color = if (soundMuted) colors.danger.copy(alpha = 0.22f) else colors.surface.copy(alpha = 0.9f),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (soundMuted) colors.danger.copy(alpha = 0.6f) else colors.divider
+                ),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .aurisClickable(onClick = onToggleVideoMute)
+                    .testTag("preview_audio_mute_badge")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = if (soundMuted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
+                        contentDescription = if (soundMuted) "Sound Muted" else "Sound On",
+                        tint = if (soundMuted) colors.danger else colors.success,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (soundMuted) "Muted" else "Sound On",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (soundMuted) colors.danger else colors.text
+                    )
+                }
+            }
+            val routeIcon = when (audioSessionState.activeRoute.routeType) {
+                AudioOutputRouteType.BLUETOOTH -> Icons.Outlined.BluetoothAudio
+                AudioOutputRouteType.WIRED_HEADSET -> Icons.Outlined.Headphones
+                AudioOutputRouteType.USB_AUDIO -> Icons.Outlined.Usb
+                else -> Icons.Outlined.Speaker
+            }
+            val sysMuted = audioSessionState.isSystemMediaMuted
+            Surface(
+                color = if (sysMuted) colors.amberSoft else colors.surface.copy(alpha = 0.9f),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (sysMuted) colors.amber else colors.divider
+                ),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .aurisClickable(
+                        onClick = if (sysMuted) onFixMutedSystemVolume else onOpenAudioRoutePicker
+                    )
+                    .testTag("preview_audio_route_badge")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = routeIcon,
+                        contentDescription = "Audio output route",
+                        tint = if (sysMuted) colors.amber else colors.text,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (sysMuted) {
+                            "Phone Vol 0%"
+                        } else {
+                            audioSessionState.activeRoute.routeType.defaultLabel
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (sysMuted) colors.amber else colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (state.activeFilterPreset != "None") {
                 Surface(
@@ -1354,3 +1520,180 @@ private fun buildLiveColorFilter(state: EditorWorkspaceState): ColorFilter? {
     matrix.timesAssign(contrastMatrix)
     return ColorFilter.colorMatrix(matrix)
 }
+
+@Composable
+private fun AudioOutputRoutingDialog(
+    sessionState: AudioSessionState,
+    onSelectOutputDevice: (Int?) -> Unit,
+    onRaiseSystemVolume: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = AurisTheme.colors
+    val radius = AurisTheme.radius
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        titleContentColor = colors.text,
+        textContentColor = colors.text,
+        shape = RoundedCornerShape(radius.sheet),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Audio Output & Routing",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Media volume: ${sessionState.mediaVolumePercent}% • Active: ${sessionState.activeRoute.name}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (sessionState.isSystemMediaMuted) {
+                    Button(
+                        onClick = onRaiseSystemVolume,
+                        shape = RoundedCornerShape(radius.button),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.amber,
+                            contentColor = colors.onAmber
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("audio_route_unmute_device_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Turn Up Phone Media Volume", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // Automatic system best-route option
+                val autoSelected = sessionState.preferredOutputDeviceId == null
+                Surface(
+                    color = if (autoSelected) colors.amberSoft else colors.surface2,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (autoSelected) colors.amber else colors.divider
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .aurisClickable { onSelectOutputDevice(null) }
+                        .testTag("audio_route_option_auto")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Automatic (Best Route)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.text
+                            )
+                            Text(
+                                text = "Follows Bluetooth, Headphones, USB, or Speaker",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.muted
+                            )
+                        }
+                        if (autoSelected) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = "Selected",
+                                tint = colors.amber,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                sessionState.availableOutputs.forEach { device ->
+                    val isSelected = sessionState.preferredOutputDeviceId == device.id
+                    val icon = when (device.routeType) {
+                        AudioOutputRouteType.BLUETOOTH -> Icons.Outlined.BluetoothAudio
+                        AudioOutputRouteType.WIRED_HEADSET -> Icons.Outlined.Headphones
+                        AudioOutputRouteType.USB_AUDIO -> Icons.Outlined.Usb
+                        else -> Icons.Outlined.Speaker
+                    }
+                    Surface(
+                        color = if (isSelected) colors.amberSoft else colors.surface2,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) colors.amber else colors.divider
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .aurisClickable { onSelectOutputDevice(device.id) }
+                            .testTag("audio_route_option_${device.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (isSelected) colors.amber else colors.text,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = device.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = device.routeType.defaultLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.muted
+                                )
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "Selected",
+                                    tint = colors.amber,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("audio_route_dialog_close")
+            ) {
+                Text("Done", color = colors.amber, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
+}
+

@@ -1,7 +1,10 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.media.AudioManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -81,6 +84,9 @@ class MainActivity : ComponentActivity() {
         splashScreen.setOnExitAnimationListener { splashViewProvider ->
             splashViewProvider.remove()
         }
+
+        // Route hardware volume keys directly to STREAM_MUSIC for consistent editor playback volume
+        volumeControlStream = AudioManager.STREAM_MUSIC
 
         // STEP 1: Configure App Check with launch intent before any UI or Firebase operations
         configureAppCheck(this, intent)
@@ -185,10 +191,23 @@ fun AurisCutRootApp(
     var pendingQuickToolAspect by remember { mutableStateOf("9:16") }
     var pendingQuickToolSheet by remember { mutableStateOf(EditorBottomSheetType.NONE) }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    fun persistReadPermissionSafely(uri: Uri) {
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     // Zero-permission Android Photo Picker for multiple videos/images
     val multiMediaPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(10)
     ) { uris ->
+        uris.forEach { persistReadPermissionSafely(it) }
         when (pickMode) {
             MediaPickIntentMode.NEW_PROJECT -> {
                 viewModel.createNewProjectFromMedia(
@@ -226,6 +245,7 @@ fun AurisCutRootApp(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
+            persistReadPermissionSafely(uri)
             viewModel.replaceSelectedClipMedia(uri)
         }
     }
@@ -234,6 +254,7 @@ fun AurisCutRootApp(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            persistReadPermissionSafely(uri)
             viewModel.addAudioFileUriToTimeline(uri)
         }
     }
