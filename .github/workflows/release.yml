@@ -119,20 +119,29 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
+          REPO_KEYSTORE_READY=false
+          if [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
+            rm -f debug.keystore
+            tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
+            if keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+              REPO_KEYSTORE_READY=true
+              echo "Decoded persistent repository keystore from debug.keystore.base64."
             else
-              keytool -genkey -v -keystore debug.keystore \
-                -storepass android -alias androiddebugkey -keypass android \
-                -keyalg RSA -keysize 2048 -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
+              echo "::warning::debug.keystore.base64 exists but failed keytool validation."
+              rm -f debug.keystore
             fi
+          fi
+
+          if [ ! -f debug.keystore ]; then
+            keytool -genkey -v -keystore debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
 
           KEYSTORE_FILE="${{ github.workspace }}/my-upload-key.jks"
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
             echo "store_password=${STORE_PASSWORD}" >> "$GITHUB_OUTPUT"
             echo "key_password=${KEY_PASSWORD}" >> "$GITHUB_OUTPUT"
             echo "ephemeral_keystore=false" >> "$GITHUB_OUTPUT"
@@ -142,8 +151,8 @@ jobs:
             echo "key_password=${KEY_PASSWORD}" >> "$GITHUB_OUTPUT"
             echo "ephemeral_keystore=false" >> "$GITHUB_OUTPUT"
             echo "signing_mode=local" >> "$GITHUB_OUTPUT"
-          elif [ -f debug.keystore ]; then
-            echo "Importing stable signing key from repository debug.keystore so all OTA releases share the same signature automatically."
+          elif [ "$REPO_KEYSTORE_READY" = "true" ]; then
+            echo "Importing stable signing key from repository debug.keystore.base64 so all OTA releases share the exact same certificate."
             rm -f "$KEYSTORE_FILE"
             keytool -importkeystore \
               -srckeystore debug.keystore \
@@ -160,7 +169,7 @@ jobs:
             echo "ephemeral_keystore=false" >> "$GITHUB_OUTPUT"
             echo "signing_mode=repo-stable" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::No repository keystore or secrets found; generating fallback upload keystore."
+            echo "::warning::Neither KEYSTORE_BASE64 secrets nor debug.keystore.base64 were found in the repository. Generating a one-time fallback keystore — future OTA updates will conflict until debug.keystore.base64 is committed or KEYSTORE_BASE64/STORE_PASSWORD/KEY_PASSWORD secrets are added."
             rm -f "$KEYSTORE_FILE"
             keytool -genkey -v -keystore "$KEYSTORE_FILE" \
               -storepass auriscut-ci -alias upload -keypass auriscut-ci \
