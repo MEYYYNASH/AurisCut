@@ -2,14 +2,15 @@
   "versionName": "1.1.9",
   "versionCode": 5,
   "releaseDate": "2026-11-28",
-  "releaseTimestampMs": 1795856400000,
+  "releaseTimestampMs": 1795856601040,
   "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.1.9/AurisCut-v1.1.9.apk",
-  "sha256": "",
+  "sha256": "c98533cb7978cf0b47146e1a3da94385413ac65ecffdef1157f55d9a4815f8ee",
   "mandatory": false,
   "notes": [
-    "feat(release): prepare AurisCut v1.1.9 with consistent 1-tap in-place OTA signing",
-    "feat(tools): complete all 18 studio editing suites across Editor and Tools browser",
-    "fix(ota): simplify update install prompts and cache Robolectric SDKs in GitHub Actions"
+    "chore(release): bump version to 1.1.9",
+    "ci: improve release workflow and update OTA UI",
+    "feat: update version and expand editor capabilities",
+    "feat: add audio file import and timeline layout persistence"
   ],
   "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.1.9"
 }
