@@ -3,11 +3,15 @@ package com.example.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.TimelineTrackDefaults
+import com.example.model.TrackType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONObject
 
 private val Context.dataStore by preferencesDataStore(name = "auriscut_preferences")
 
@@ -21,7 +25,10 @@ data class AppPreferencesState(
     val lastKnownLatestVersion: String = "",
     val autosaveEnabled: Boolean = true,
     val hardwareAccelEnabled: Boolean = true,
-    val defaultSocialPreset: String = "TikTok (9:16)"
+    val defaultSocialPreset: String = "TikTok (9:16)",
+    val timelineSidebarWidthDp: Float = TimelineTrackDefaults.SIDEBAR_DEFAULT_WIDTH_DP,
+    val timelineTrackOrderCsv: String = "",
+    val timelineTrackHeightsJson: String = ""
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -36,6 +43,9 @@ class PreferencesRepository(private val context: Context) {
         val AUTOSAVE = booleanPreferencesKey("autosave_enabled")
         val HW_ACCEL = booleanPreferencesKey("hw_accel_enabled")
         val SOCIAL_PRESET = stringPreferencesKey("social_preset")
+        val TIMELINE_SIDEBAR_WIDTH_DP = floatPreferencesKey("timeline_sidebar_width_dp")
+        val TIMELINE_TRACK_ORDER_CSV = stringPreferencesKey("timeline_track_order_csv")
+        val TIMELINE_TRACK_HEIGHTS_JSON = stringPreferencesKey("timeline_track_heights_json")
     }
 
     val preferencesFlow: Flow<AppPreferencesState> = context.dataStore.data.map { prefs ->
@@ -49,7 +59,15 @@ class PreferencesRepository(private val context: Context) {
             lastKnownLatestVersion = prefs[Keys.LAST_KNOWN_LATEST] ?: "",
             autosaveEnabled = prefs[Keys.AUTOSAVE] ?: true,
             hardwareAccelEnabled = prefs[Keys.HW_ACCEL] ?: true,
-            defaultSocialPreset = prefs[Keys.SOCIAL_PRESET] ?: "TikTok (9:16)"
+            defaultSocialPreset = prefs[Keys.SOCIAL_PRESET] ?: "TikTok (9:16)",
+            timelineSidebarWidthDp = (prefs[Keys.TIMELINE_SIDEBAR_WIDTH_DP]
+                ?: TimelineTrackDefaults.SIDEBAR_DEFAULT_WIDTH_DP)
+                .coerceIn(
+                    TimelineTrackDefaults.SIDEBAR_MIN_WIDTH_DP,
+                    TimelineTrackDefaults.SIDEBAR_MAX_WIDTH_DP
+                ),
+            timelineTrackOrderCsv = prefs[Keys.TIMELINE_TRACK_ORDER_CSV] ?: "",
+            timelineTrackHeightsJson = prefs[Keys.TIMELINE_TRACK_HEIGHTS_JSON] ?: ""
         )
     }
 
@@ -91,5 +109,68 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setDefaultSocialPreset(preset: String) {
         context.dataStore.edit { it[Keys.SOCIAL_PRESET] = preset }
+    }
+
+    suspend fun setTimelineSidebarWidthDp(widthDp: Float) {
+        val safe = widthDp.coerceIn(
+            TimelineTrackDefaults.SIDEBAR_MIN_WIDTH_DP,
+            TimelineTrackDefaults.SIDEBAR_MAX_WIDTH_DP
+        )
+        context.dataStore.edit { it[Keys.TIMELINE_SIDEBAR_WIDTH_DP] = safe }
+    }
+
+    suspend fun setTimelineTrackOrder(order: List<TrackType>) {
+        val normalized = (order + TimelineTrackDefaults.defaultOrder).distinct()
+        context.dataStore.edit {
+            it[Keys.TIMELINE_TRACK_ORDER_CSV] = normalized.joinToString(",") { track -> track.name }
+        }
+    }
+
+    suspend fun setTimelineTrackHeights(heights: Map<TrackType, Float>) {
+        val obj = JSONObject()
+        heights.forEach { (track, h) ->
+            obj.put(
+                track.name,
+                h.coerceIn(
+                    TimelineTrackDefaults.TRACK_MIN_HEIGHT_DP,
+                    TimelineTrackDefaults.TRACK_MAX_HEIGHT_DP
+                ).toDouble()
+            )
+        }
+        context.dataStore.edit { it[Keys.TIMELINE_TRACK_HEIGHTS_JSON] = obj.toString() }
+    }
+
+    companion object {
+        fun parseTrackOrderCsv(csv: String): List<TrackType> {
+            if (csv.isBlank()) return TimelineTrackDefaults.defaultOrder
+            val parsed = csv.split(",")
+                .mapNotNull { token ->
+                    runCatching { TrackType.valueOf(token.trim()) }.getOrNull()
+                }
+            return (parsed + TimelineTrackDefaults.defaultOrder).distinct()
+        }
+
+        fun parseTrackHeightsJson(json: String): Map<TrackType, Float> {
+            if (json.isBlank()) return emptyMap()
+            return try {
+                val obj = JSONObject(json)
+                val map = mutableMapOf<TrackType, Float>()
+                for (track in TimelineTrackDefaults.defaultOrder) {
+                    if (obj.has(track.name)) {
+                        val h = obj.optDouble(
+                            track.name,
+                            TimelineTrackDefaults.defaultHeightDp(track).toDouble()
+                        ).toFloat()
+                        map[track] = h.coerceIn(
+                            TimelineTrackDefaults.TRACK_MIN_HEIGHT_DP,
+                            TimelineTrackDefaults.TRACK_MAX_HEIGHT_DP
+                        )
+                    }
+                }
+                map
+            } catch (_: Exception) {
+                emptyMap()
+            }
+        }
     }
 }

@@ -1,8 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/img_auriscut_logo_1795814469972"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Amber #FFB020 rounded-square tile (32.4% corner radius) centered inside 66dp safe zone -->
+    <path
+        android:fillColor="#FFB020"
+        android:pathData="M42.74,22 H65.26 A20.74,20.74 0 0 1 86,42.74 V65.26 A20.74,20.74 0 0 1 65.26,86 H42.74 A20.74,20.74 0 0 1 22,65.26 V42.74 A20.74,20.74 0 0 1 42.74,22 Z" />
+    <!-- Upper cut play-triangle piece (#1A1403) mapped from 34x34 grid: (13,9.85) (19.14,13.69) (13,20.18) -->
+    <path
+        android:fillColor="#1A1403"
+        android:pathData="M46.47,40.54 L58.03,47.77 L46.47,59.99 Z" />
+    <!-- Lower cut play-triangle piece (#1A1403) mapped from 34x34 grid: (13,23.96) (21.41,15.11) (24.97,17.35) (13,24.84) -->
+    <path
+        android:fillColor="#1A1403"
+        android:pathData="M46.47,67.10 L62.30,50.44 L69.00,54.66 L46.47,68.76 Z" />
+</vector>

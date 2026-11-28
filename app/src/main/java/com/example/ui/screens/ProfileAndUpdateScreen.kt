@@ -60,13 +60,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.AppPreferencesState
+import com.example.ui.components.AurisCutLogoTile
 import com.example.ui.theme.AurisTheme
 import com.example.ui.theme.aurisClickable
 import com.example.ui.theme.aurisPressScale
@@ -565,13 +564,9 @@ fun ProfileAndSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_auriscut_logo_1795814469972),
-                        contentDescription = "AurisCut",
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(14.dp)),
-                        contentScale = ContentScale.Crop
+                    AurisCutLogoTile(
+                        size = 52.dp,
+                        contentDescription = "AurisCut"
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -588,7 +583,7 @@ fun ProfileAndSettingsScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Repository config, OTA diagnostics & version testing",
+                            text = "Repository config & OTA update diagnostics",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.muted,
                             maxLines = 1,
@@ -702,13 +697,9 @@ fun AboutAurisCutUpdateScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_auriscut_logo_1795814469972),
-                            contentDescription = "AurisCut Icon",
-                            modifier = Modifier
-                                .size(60.dp)
-                                .clip(RoundedCornerShape(16.dp)),
-                            contentScale = ContentScale.Crop
+                        AurisCutLogoTile(
+                            size = 60.dp,
+                            contentDescription = "AurisCut Icon"
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -825,175 +816,6 @@ fun AboutAurisCutUpdateScreen(
                         onRetryCheck = { onCheckForUpdates(ownerInput, repoInput, null) },
                         onDismiss = onDismissUpdateState
                     )
-                }
-            }
-        }
-
-        // Version Comparison Scenarios Bench
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(radius.card),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.divider)
-            ) {
-                Column(
-                    modifier = Modifier.padding(spacing.screenPadding),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            Icons.Outlined.Security,
-                            contentDescription = null,
-                            tint = colors.amber,
-                            modifier = Modifier.size(spacing.iconSize)
-                        )
-                        Text(
-                            text = "Version Comparison Verification",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.text
-                        )
-                    }
-                    Text(
-                        text = "Installed: v${installedBuild.versionName} (code ${installedBuild.versionCode}). Simulate manifest comparisons:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.muted
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                onCheckForUpdates(
-                                    ownerInput,
-                                    repoInput,
-                                    ReleaseManifest(
-                                        versionName = installedBuild.versionName,
-                                        versionCode = installedBuild.versionCode,
-                                        releaseDate = installedBuild.releaseDate,
-                                        releaseTimestampMs = installedBuild.releaseTimestampMs,
-                                        apkUrl = "https://github.com/$ownerInput/$repoInput/releases/download/v${installedBuild.versionName}/AurisCut-v${installedBuild.versionName}.apk",
-                                        notes = listOf("Baseline installed release."),
-                                        releasePageUrl = "https://github.com/$ownerInput/$repoInput/releases"
-                                    )
-                                )
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = spacing.minTouchTarget)
-                                .testTag("scenario_a_button"),
-                            shape = RoundedCornerShape(radius.button),
-                            border = BorderStroke(1.dp, colors.divider),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
-                            contentPadding = PaddingValues(8.dp)
-                        ) {
-                            Text("Scenario A\n(Up to date)", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                onCheckForUpdates(
-                                    ownerInput,
-                                    repoInput,
-                                    ReleaseManifest(
-                                        versionName = "1.0.2",
-                                        versionCode = installedBuild.versionCode + 1L,
-                                        releaseDate = "2026-12-01",
-                                        releaseTimestampMs = installedBuild.releaseTimestampMs + 3600_000L,
-                                        apkUrl = "https://github.com/$ownerInput/$repoInput/releases/download/v1.0.2/AurisCut-v1.0.2.apk",
-                                        notes = listOf(
-                                            "Improved multi-track timeline scrubbing performance.",
-                                            "Added resumable HTTP Range OTA updates with SHA-256 verification.",
-                                            "Refined Khmer Unicode subtitle rendering."
-                                        ),
-                                        releasePageUrl = "https://github.com/$ownerInput/$repoInput/releases/tag/v1.0.2",
-                                        apkSizeBytes = 20_552_089L
-                                    )
-                                )
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = spacing.minTouchTarget)
-                                .testTag("scenario_b_button"),
-                            shape = RoundedCornerShape(radius.button),
-                            border = BorderStroke(1.dp, colors.divider),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
-                            contentPadding = PaddingValues(8.dp)
-                        ) {
-                            Text("Scenario B\n(Next release)", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                onCheckForUpdates(
-                                    ownerInput,
-                                    repoInput,
-                                    ReleaseManifest(
-                                        versionName = installedBuild.versionName,
-                                        versionCode = installedBuild.versionCode,
-                                        releaseDate = installedBuild.releaseDate,
-                                        releaseTimestampMs = installedBuild.releaseTimestampMs + 86_400_000L,
-                                        apkUrl = "https://github.com/$ownerInput/$repoInput/releases/download/v${installedBuild.versionName}/AurisCut-v${installedBuild.versionName}.apk",
-                                        notes = listOf(
-                                            "Same-version CI hotfix build detected via releaseTimestampMs.",
-                                            "Optimized HEVC hardware export stability."
-                                        ),
-                                        releasePageUrl = "https://github.com/$ownerInput/$repoInput/releases",
-                                        apkSizeBytes = 19_820_000L
-                                    )
-                                )
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = spacing.minTouchTarget)
-                                .testTag("scenario_c_button"),
-                            shape = RoundedCornerShape(radius.button),
-                            border = BorderStroke(1.dp, colors.divider),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
-                            contentPadding = PaddingValues(8.dp)
-                        ) {
-                            Text("Scenario C\n(Same-ver rebuild)", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                onCheckForUpdates(
-                                    ownerInput,
-                                    repoInput,
-                                    ReleaseManifest(
-                                        versionName = "0.9.5",
-                                        versionCode = (installedBuild.versionCode - 1L).coerceAtLeast(0L),
-                                        releaseDate = "2026-10-15",
-                                        releaseTimestampMs = installedBuild.releaseTimestampMs - 86_400_000L,
-                                        apkUrl = "https://github.com/$ownerInput/$repoInput/releases/download/v0.9.5/AurisCut-v0.9.5.apk",
-                                        notes = listOf("Older build blocked from downgrade."),
-                                        releasePageUrl = "https://github.com/$ownerInput/$repoInput/releases"
-                                    )
-                                )
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = spacing.minTouchTarget)
-                                .testTag("scenario_d_button"),
-                            shape = RoundedCornerShape(radius.button),
-                            border = BorderStroke(1.dp, colors.divider),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
-                            contentPadding = PaddingValues(8.dp)
-                        ) {
-                            Text("Scenario D\n(Older Release)", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
-                        }
-                    }
                 }
             }
         }

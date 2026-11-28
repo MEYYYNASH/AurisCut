@@ -230,6 +230,14 @@ fun AurisCutRootApp(
         }
     }
 
+    val audioFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.addAudioFileUriToTimeline(uri)
+        }
+    }
+
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ ->
@@ -296,6 +304,12 @@ fun AurisCutRootApp(
                             singleReplacePickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                             )
+                        } catch (_: Exception) {
+                        }
+                    },
+                    onRequestImportAudio = {
+                        try {
+                            audioFilePickerLauncher.launch(arrayOf("audio/*"))
                         } catch (_: Exception) {
                         }
                     },

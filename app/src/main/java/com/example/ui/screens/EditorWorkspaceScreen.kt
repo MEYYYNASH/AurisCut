@@ -3,11 +3,8 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
@@ -62,9 +58,8 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.ZoomIn
-import androidx.compose.material.icons.outlined.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -73,7 +68,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -88,17 +82,14 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.R
 import com.example.model.EditorBottomSheetType
 import com.example.model.TimelineClip
 import com.example.model.TrackType
@@ -115,7 +106,6 @@ import com.example.viewmodel.AurisCutViewModel
 import com.example.viewmodel.EditorWorkspaceState
 import com.example.viewmodel.ExportCapabilityState
 import java.util.Locale
-import kotlin.math.sin
 
 @Composable
 fun EditorWorkspaceScreen(
@@ -125,6 +115,7 @@ fun EditorWorkspaceScreen(
     viewModel: AurisCutViewModel,
     onRequestAddMedia: (Boolean) -> Unit,
     onRequestReplaceMedia: () -> Unit,
+    onRequestImportAudio: () -> Unit = {},
     onRequestVoicePermissionAndRecord: () -> Unit
 ) {
     val colors = AurisTheme.colors
@@ -216,17 +207,39 @@ fun EditorWorkspaceScreen(
         )
 
         if (!state.isFullscreenPreview) {
-            // 3. MULTI-TRACK TIMELINE WORKSPACE
-            MultiTrackTimelineSection(
+            // 3. INTERACTIVE MULTI-TRACK TIMELINE WORKSPACE
+            TimelineTrackSystem(
                 state = state,
                 onSeek = { viewModel.seekPlayhead(it) },
                 onSelectClip = { viewModel.selectClip(it) },
                 onZoomChange = { viewModel.setTimelineZoom(it) },
                 onToggleSnap = { viewModel.toggleSnapToGrid() },
                 onAddMediaClick = { onRequestAddMedia(false) },
+                onSelectTrackViewMode = { viewModel.setTrackViewMode(it) },
+                onTrackHeaderClick = { viewModel.onTrackHeaderClicked(it) },
+                onToggleTrackVisibility = { viewModel.toggleTrackVisibility(it) },
+                onToggleTrackMute = { viewModel.toggleTrackMute(it) },
+                onToggleTrackLock = { viewModel.toggleTrackLock(it) },
+                onToggleTrackCollapse = { viewModel.toggleTrackCollapse(it) },
+                onTrackHeightChange = { track, heightDp, persist ->
+                    viewModel.setTrackHeightDp(track, heightDp, persist)
+                },
+                onResetTrackHeight = { viewModel.resetTrackHeight(it) },
+                onSidebarWidthChange = { widthDp, persist ->
+                    viewModel.setSidebarWidthDp(widthDp, persist)
+                },
+                onReorderTrackLines = { from, to, persist ->
+                    viewModel.reorderTrackLines(from, to, persist)
+                },
+                onMoveTrackByOffset = { track, delta ->
+                    viewModel.moveTrackByOffset(track, delta)
+                },
+                onMoveClipPosition = { clipId, rawStartMs, commitHistory ->
+                    viewModel.moveClipPosition(clipId, rawStartMs, commitHistory)
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.38f)
+                    .weight(0.40f)
             )
 
             // 4. CONTEXTUAL CLIP ACTION BAR + PRIMARY TOOLBAR
@@ -238,7 +251,11 @@ fun EditorWorkspaceScreen(
                 onKeyframe = { viewModel.openBottomSheet(EditorBottomSheetType.ANIMATION) },
                 onVolume = { viewModel.openBottomSheet(EditorBottomSheetType.AUDIO) },
                 onReplace = onRequestReplaceMedia,
-                onDelete = { viewModel.deleteSelectedClip(ripple = true) }
+                onDelete = { viewModel.deleteSelectedClip(ripple = true) },
+                onQuickAddMedia = { onRequestAddMedia(false) },
+                onQuickAddAudio = onRequestImportAudio,
+                onQuickAddText = { viewModel.openBottomSheet(EditorBottomSheetType.TEXT) },
+                onQuickAddSubtitles = { viewModel.openBottomSheet(EditorBottomSheetType.CAPTIONS) }
             )
 
             PrimaryEditorToolbar(
@@ -258,6 +275,7 @@ fun EditorWorkspaceScreen(
             viewModel = viewModel,
             onRequestAddOverlayMedia = { onRequestAddMedia(true) },
             onRequestReplaceMedia = onRequestReplaceMedia,
+            onRequestImportAudio = onRequestImportAudio,
             onRequestVoicePermissionAndRecord = onRequestVoicePermissionAndRecord,
             onDismiss = { viewModel.openBottomSheet(EditorBottomSheetType.NONE) }
         )
@@ -400,27 +418,40 @@ private fun VideoPreviewCanvas(
 ) {
     val colors = AurisTheme.colors
 
-    val activeVideoClip = state.clips
-        .filter { it.trackType == TrackType.VIDEO && !it.isHidden }
-        .firstOrNull { state.currentPlayheadMs in it.startTimeMs..it.endTimeMs }
-        ?: state.clips.firstOrNull { it.trackType == TrackType.VIDEO }
+    val activeVideoClip = if (state.isTrackVisible(TrackType.VIDEO)) {
+        state.clips
+            .filter { it.trackType == TrackType.VIDEO && !it.isHidden }
+            .firstOrNull { state.currentPlayheadMs in it.startTimeMs..it.endTimeMs }
+            ?: state.clips.firstOrNull { it.trackType == TrackType.VIDEO && !it.isHidden }
+    } else {
+        null
+    }
 
     val activeTextClips = state.clips.filter {
-        (it.trackType == TrackType.TEXT || it.trackType == TrackType.SUBTITLE) &&
+        ((it.trackType == TrackType.TEXT && state.isTrackVisible(TrackType.TEXT)) ||
+            (it.trackType == TrackType.SUBTITLE && state.isTrackVisible(TrackType.SUBTITLE))) &&
             !it.isHidden &&
             state.currentPlayheadMs in it.startTimeMs..it.endTimeMs
     }
 
-    val activeOverlayClip = state.clips.firstOrNull {
-        it.trackType == TrackType.OVERLAY &&
-            !it.isHidden &&
-            state.currentPlayheadMs in it.startTimeMs..it.endTimeMs
+    val activeOverlayClip = if (state.isTrackVisible(TrackType.OVERLAY)) {
+        state.clips.firstOrNull {
+            it.trackType == TrackType.OVERLAY &&
+                !it.isHidden &&
+                state.currentPlayheadMs in it.startTimeMs..it.endTimeMs
+        }
+    } else {
+        null
     }
 
-    val activeEffectClips = state.clips.filter {
-        it.trackType == TrackType.EFFECT &&
-            !it.isHidden &&
-            state.currentPlayheadMs in it.startTimeMs..it.endTimeMs
+    val activeEffectClips = if (state.isTrackVisible(TrackType.EFFECT)) {
+        state.clips.filter {
+            it.trackType == TrackType.EFFECT &&
+                !it.isHidden &&
+                state.currentPlayheadMs in it.startTimeMs..it.endTimeMs
+        }
+    } else {
+        emptyList()
     }
 
     val aspectFloat = when (state.canvasConfig.aspectRatio) {
@@ -484,13 +515,50 @@ private fun VideoPreviewCanvas(
                     colorFilter = colorFilter
                 )
             } else {
-                Image(
-                    painter = painterResource(id = R.drawable.img_template_cinematic_1795814474174),
-                    contentDescription = "Preview Frame",
-                    modifier = imageModifier,
-                    contentScale = if (state.canvasConfig.scaleMode == "Fill") ContentScale.Crop else ContentScale.Fit,
-                    colorFilter = colorFilter
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Surface(
+                        color = colors.amberSoft,
+                        shape = CircleShape,
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.VideoLibrary,
+                                contentDescription = "Empty Video Viewport",
+                                tint = colors.amber,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (!state.isTrackVisible(TrackType.VIDEO)) {
+                            "Video Track Hidden"
+                        } else {
+                            "No Media on Video Track"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = if (!state.isTrackVisible(TrackType.VIDEO)) {
+                            "Unhide VIDEO track in sidebar to preview"
+                        } else {
+                            "Tap + in timeline to import video or photos"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.muted,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
 
             if (activeOverlayClip != null) {
@@ -508,11 +576,13 @@ private fun VideoPreviewCanvas(
                             if (activeOverlayClip.maskShape == "Circle") CircleShape
                             else RoundedCornerShape(12.dp)
                         )
+                        .background(colors.surface2)
                         .border(
                             1.5.dp,
                             colors.amber,
                             if (activeOverlayClip.maskShape == "Circle") CircleShape else RoundedCornerShape(12.dp)
-                        )
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     if (!activeOverlayClip.mediaUri.isNullOrBlank()) {
                         AsyncImage(
@@ -522,12 +592,26 @@ private fun VideoPreviewCanvas(
                             contentScale = ContentScale.Crop
                         )
                     } else {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_template_trending_1795814473383),
-                            contentDescription = "PIP Overlay",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Layers,
+                                contentDescription = activeOverlayClip.title,
+                                tint = colors.amber,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = activeOverlayClip.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.text,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             }
@@ -787,404 +871,6 @@ private fun PlaybackTransportBar(
 }
 
 @Composable
-private fun MultiTrackTimelineSection(
-    state: EditorWorkspaceState,
-    onSeek: (Long) -> Unit,
-    onSelectClip: (String) -> Unit,
-    onZoomChange: (Float) -> Unit,
-    onToggleSnap: () -> Unit,
-    onAddMediaClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = AurisTheme.colors
-    val hScrollState = rememberScrollState()
-    val vScrollState = rememberScrollState()
-    val pxPerSecond = 48f * state.timelineZoom
-    val totalTimelineWidthDp = ((state.totalDurationMs / 1000f) * pxPerSecond).coerceAtLeast(320f)
-
-    val trackOrder = listOf(
-        TrackType.VIDEO,
-        TrackType.AUDIO,
-        TrackType.TEXT,
-        TrackType.SUBTITLE,
-        TrackType.OVERLAY,
-        TrackType.EFFECT
-    )
-
-    Column(
-        modifier = modifier
-            .background(colors.bg)
-            .border(width = 1.dp, color = colors.divider)
-    ) {
-        // Timeline Controls Header (Zoom, Snap, Track Count, Add Media)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surface2)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .aurisClickable(onClick = onToggleSnap)
-                        .testTag("timeline_snap_toggle"),
-                    color = if (state.snapToClipAndMarker) colors.amberSoft else colors.surface,
-                    border = BorderStroke(
-                        1.dp,
-                        if (state.snapToClipAndMarker) colors.amber else colors.divider
-                    )
-                ) {
-                    Text(
-                        text = if (state.snapToClipAndMarker) "SNAP ON" else "SNAP OFF",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (state.snapToClipAndMarker) colors.amber else colors.muted,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-
-                Text(
-                    text = "${state.clips.size} clips • ${state.beatMarkers.size} beats",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.muted
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                IconButton(
-                    onClick = { onZoomChange(state.timelineZoom - 0.25f) },
-                    modifier = Modifier
-                        .size(32.dp)
-                        .testTag("timeline_zoom_out")
-                ) {
-                    Icon(
-                        Icons.Outlined.ZoomOut,
-                        contentDescription = "Zoom Out Timeline",
-                        tint = colors.text,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Text(
-                    text = String.format(Locale.US, "%.1fx", state.timelineZoom),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.amber
-                )
-                IconButton(
-                    onClick = { onZoomChange(state.timelineZoom + 0.25f) },
-                    modifier = Modifier
-                        .size(32.dp)
-                        .testTag("timeline_zoom_in")
-                ) {
-                    Icon(
-                        Icons.Outlined.ZoomIn,
-                        contentDescription = "Zoom In Timeline",
-                        tint = colors.text,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colors.amber)
-                        .aurisClickable(onClick = onAddMediaClick)
-                        .testTag("timeline_add_media_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Outlined.Add,
-                        contentDescription = "Add Media Clip",
-                        tint = colors.onAmber,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-
-        HorizontalDivider(color = colors.divider)
-
-        // Sticky Left Track Header Column + Horizontally Scrollable Ruler & Lanes
-        Row(modifier = Modifier.fillMaxSize()) {
-            // Left Sticky Track Headers Column (prevents overlap with clips)
-            Column(
-                modifier = Modifier
-                    .width(64.dp)
-                    .fillMaxHeight()
-                    .background(colors.surface)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(28.dp)
-                        .background(colors.surface2),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "TRACKS",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.muted,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(vScrollState)
-                        .padding(bottom = 12.dp)
-                ) {
-                    for (trackType in trackOrder) {
-                        val trackColor = trackColorFor(trackType)
-                        val shortLabel = when (trackType) {
-                            TrackType.VIDEO -> "VIDEO"
-                            TrackType.AUDIO -> "AUDIO"
-                            TrackType.TEXT -> "TEXT"
-                            TrackType.SUBTITLE -> "SUBS"
-                            TrackType.OVERLAY -> "PIP"
-                            TrackType.EFFECT -> "FX"
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .fillMaxHeight()
-                                    .padding(vertical = 6.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(trackColor)
-                            )
-                            Text(
-                                text = shortLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.muted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(start = 6.dp, end = 4.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            VerticalDivider(color = colors.divider)
-
-            // Right Horizontally Scrollable Ruler + Clip Lanes
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .horizontalScroll(hScrollState)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(totalTimelineWidthDp.dp)
-                        .fillMaxHeight()
-                ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        // Time Ruler + Beat Markers Bar
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(28.dp)
-                                .background(colors.surface2)
-                                .pointerInput(state.totalDurationMs) {
-                                    detectHorizontalDragGestures { change, _ ->
-                                        val fraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                        onSeek((fraction * state.totalDurationMs).toLong())
-                                    }
-                                }
-                                .clickable {
-                                    val nextMs = (state.currentPlayheadMs + 1500L) % state.totalDurationMs.coerceAtLeast(1000L)
-                                    onSeek(nextMs)
-                                }
-                        ) {
-                            val totalSecs = (state.totalDurationMs / 1000L).toInt().coerceAtLeast(1)
-                            for (sec in 0..totalSecs) {
-                                val x = (sec.toFloat() / totalSecs.toFloat()) * size.width
-                                drawLine(
-                                    color = colors.muted.copy(alpha = 0.5f),
-                                    start = Offset(x, size.height * 0.55f),
-                                    end = Offset(x, size.height),
-                                    strokeWidth = 1.5f
-                                )
-                            }
-                            for (beat in state.beatMarkers) {
-                                val bx = (beat.timeMs.toFloat() / state.totalDurationMs.coerceAtLeast(1L)) * size.width
-                                drawCircle(
-                                    color = if (beat.strength >= 0.9f) colors.amber else colors.text,
-                                    radius = if (beat.strength >= 0.9f) 4.5f else 3f,
-                                    center = Offset(bx, size.height * 0.35f)
-                                )
-                            }
-                        }
-
-                        // Track Lanes vertically synced via same vScrollState
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .verticalScroll(vScrollState)
-                                .padding(bottom = 12.dp)
-                        ) {
-                            for (trackType in trackOrder) {
-                                val clipsOnTrack = state.clips.filter { it.trackType == trackType }
-                                TimelineTrackLane(
-                                    trackType = trackType,
-                                    clips = clipsOnTrack,
-                                    selectedClipId = state.selectedClipId,
-                                    totalDurationMs = state.totalDurationMs,
-                                    totalWidthDp = totalTimelineWidthDp,
-                                    onSelectClip = onSelectClip
-                                )
-                            }
-                        }
-                    }
-
-                    // Vertical Playhead Indicator Line
-                    val playheadFraction = (state.currentPlayheadMs.toFloat() / state.totalDurationMs.coerceAtLeast(1L))
-                        .coerceIn(0f, 1f)
-                    val playheadOffsetDp = (playheadFraction * totalTimelineWidthDp).dp
-
-                    Box(
-                        modifier = Modifier
-                            .offset(x = playheadOffsetDp)
-                            .width(2.dp)
-                            .fillMaxHeight()
-                            .background(colors.amber)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun trackColorFor(trackType: TrackType): Color {
-    val colors = AurisTheme.colors
-    return when (trackType) {
-        TrackType.VIDEO -> colors.trackVideo
-        TrackType.AUDIO -> colors.trackAudio
-        TrackType.TEXT -> colors.trackText
-        TrackType.SUBTITLE -> colors.trackSubtitle
-        TrackType.OVERLAY -> colors.trackOverlay
-        TrackType.EFFECT -> colors.trackEffect
-    }
-}
-
-@Composable
-private fun TimelineTrackLane(
-    trackType: TrackType,
-    clips: List<TimelineClip>,
-    selectedClipId: String?,
-    totalDurationMs: Long,
-    totalWidthDp: Float,
-    onSelectClip: (String) -> Unit
-) {
-    val colors = AurisTheme.colors
-    val trackColor = trackColorFor(trackType)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .padding(vertical = 2.dp)
-            .background(colors.surface.copy(alpha = 0.55f))
-    ) {
-        for (clip in clips) {
-            val startFrac = (clip.startTimeMs.toFloat() / totalDurationMs.coerceAtLeast(1L)).coerceIn(0f, 0.98f)
-            val durFrac = (clip.durationMs.toFloat() / totalDurationMs.coerceAtLeast(1L)).coerceIn(0.05f, 1f)
-            val startDp = (startFrac * totalWidthDp).dp
-            val widthDp = (durFrac * totalWidthDp).coerceAtLeast(52f).dp
-            val isSelected = clip.id == selectedClipId
-
-            Box(
-                modifier = Modifier
-                    .offset(x = startDp)
-                    .width(widthDp)
-                    .fillMaxHeight()
-                    .padding(vertical = 2.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        if (clip.isHidden) colors.surface2.copy(alpha = 0.55f)
-                        else trackColor.copy(alpha = if (isSelected) 0.34f else 0.20f)
-                    )
-                    .border(
-                        width = if (isSelected) 2.dp else 1.dp,
-                        color = if (isSelected) colors.text else trackColor.copy(alpha = 0.7f),
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .clickable { onSelectClip(clip.id) }
-                    .testTag("timeline_clip_${clip.id}")
-            ) {
-                if (trackType == TrackType.AUDIO) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val bars = (size.width / 6f).toInt().coerceAtLeast(4)
-                        for (i in 0 until bars) {
-                            val x = i * 6f + 3f
-                            val amp = (0.25f + 0.65f * kotlin.math.abs(sin(i * 0.7f))) * size.height * clip.volume.coerceIn(0f, 1.2f)
-                            drawLine(
-                                color = trackColor.copy(alpha = 0.55f),
-                                start = Offset(x, (size.height - amp) / 2f),
-                                end = Offset(x, (size.height + amp) / 2f),
-                                strokeWidth = 2.5f
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = buildString {
-                            if (clip.isLocked) append("🔒 ")
-                            append(clip.textContent.ifBlank { clip.title })
-                            if (clip.speed != 1.0f) append(" (${clip.speed}x)")
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    if (clip.keyframes.isNotEmpty()) {
-                        Text(
-                            text = "◆${clip.keyframes.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.amber
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ContextualClipQuickBar(
     selectedClip: TimelineClip?,
     onSplit: () -> Unit,
@@ -1193,9 +879,12 @@ private fun ContextualClipQuickBar(
     onKeyframe: () -> Unit,
     onVolume: () -> Unit,
     onReplace: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onQuickAddMedia: () -> Unit,
+    onQuickAddAudio: () -> Unit,
+    onQuickAddText: () -> Unit,
+    onQuickAddSubtitles: () -> Unit
 ) {
-    if (selectedClip == null) return
     val colors = AurisTheme.colors
 
     Surface(
@@ -1208,30 +897,41 @@ private fun ContextualClipQuickBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    color = colors.amberSoft,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = selectedClip.title.take(16),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.amber,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                    )
-                }
+                if (selectedClip == null) {
+                    ContextActionChip("Add Media", Icons.Outlined.Add, "ctx_quick_add_media", onQuickAddMedia)
+                    ContextActionChip("Audio File", Icons.Outlined.MusicNote, "ctx_quick_add_audio", onQuickAddAudio)
+                    ContextActionChip("Text", Icons.Outlined.TextFields, "ctx_quick_add_text", onQuickAddText)
+                    ContextActionChip("Captions", Icons.Outlined.ClosedCaption, "ctx_quick_add_subs", onQuickAddSubtitles)
+                } else {
+                    val accent = trackColorFor(selectedClip.trackType)
+                    Surface(
+                        color = accent.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            text = selectedClip.title.take(18),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
 
-                ContextActionChip("Split", Icons.Outlined.ContentCut, "ctx_split_btn", onSplit)
-                ContextActionChip("Speed (${selectedClip.speed}x)", Icons.Outlined.Speed, "ctx_speed_btn", onSpeed)
-                ContextActionChip("Crop", Icons.Outlined.Crop, "ctx_crop_btn", onCrop)
-                ContextActionChip("Keyframe", Icons.Outlined.Animation, "ctx_keyframe_btn", onKeyframe)
-                ContextActionChip("Volume", Icons.Outlined.VolumeUp, "ctx_volume_btn", onVolume)
-                ContextActionChip("Replace", Icons.Outlined.SwapHoriz, "ctx_replace_btn", onReplace)
-                ContextActionChip("Delete", Icons.Outlined.DeleteOutline, "ctx_delete_btn", onDelete, isDanger = true)
+                    ContextActionChip("Split", Icons.Outlined.ContentCut, "ctx_split_btn", onSplit)
+                    ContextActionChip("Speed (${selectedClip.speed}x)", Icons.Outlined.Speed, "ctx_speed_btn", onSpeed)
+                    ContextActionChip("Crop", Icons.Outlined.Crop, "ctx_crop_btn", onCrop)
+                    ContextActionChip("Keyframe", Icons.Outlined.Animation, "ctx_keyframe_btn", onKeyframe)
+                    ContextActionChip("Volume", Icons.Outlined.VolumeUp, "ctx_volume_btn", onVolume)
+                    ContextActionChip("Replace", Icons.Outlined.SwapHoriz, "ctx_replace_btn", onReplace)
+                    ContextActionChip("Delete", Icons.Outlined.DeleteOutline, "ctx_delete_btn", onDelete, isDanger = true)
+                }
             }
         }
     }
@@ -1248,14 +948,16 @@ private fun ContextActionChip(
     val colors = AurisTheme.colors
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .heightIn(min = 34.dp)
+            .clip(RoundedCornerShape(12.dp))
             .aurisClickable(onClick = onClick)
             .testTag(testTag),
         color = if (isDanger) colors.dangerSoft else colors.surface2,
-        shape = RoundedCornerShape(10.dp)
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, if (isDanger) colors.danger.copy(alpha = 0.35f) else colors.divider)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -1263,12 +965,12 @@ private fun ContextActionChip(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (isDanger) colors.danger else colors.text,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 color = if (isDanger) colors.danger else colors.text
             )
         }

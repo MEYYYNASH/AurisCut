@@ -1,7 +1,5 @@
 package com.example.model
 
-import com.example.R
-
 enum class TrackType(val labelEn: String, val labelKm: String) {
     VIDEO("Video", "វីដេអូ"),
     AUDIO("Audio", "សំឡេង"),
@@ -9,6 +7,86 @@ enum class TrackType(val labelEn: String, val labelKm: String) {
     TEXT("Text", "អក្សរ"),
     SUBTITLE("Subtitles", "ចំណងជើងរង"),
     EFFECT("Effects", "បែបផែន")
+}
+
+enum class TrackViewMode(val shortLabel: String, val displayLabel: String) {
+    ALL("ALL", "All Tracks"),
+    VIDEO("VIDEO", "Video"),
+    AUDIO("AUDIO", "Audio"),
+    TEXT("TEXT", "Text"),
+    SUBS("SUBS", "Subtitles");
+
+    fun matchesTrack(trackType: TrackType): Boolean = when (this) {
+        ALL -> true
+        VIDEO -> trackType == TrackType.VIDEO
+        AUDIO -> trackType == TrackType.AUDIO
+        TEXT -> trackType == TrackType.TEXT
+        SUBS -> trackType == TrackType.SUBTITLE
+    }
+
+    companion object {
+        fun fromTrackType(trackType: TrackType): TrackViewMode? = when (trackType) {
+            TrackType.VIDEO -> VIDEO
+            TrackType.AUDIO -> AUDIO
+            TrackType.TEXT -> TEXT
+            TrackType.SUBTITLE -> SUBS
+            TrackType.OVERLAY, TrackType.EFFECT -> null
+        }
+    }
+}
+
+data class TrackHeaderState(
+    val isVisible: Boolean = true,
+    val isMuted: Boolean = false,
+    val isLocked: Boolean = false,
+    val isCollapsed: Boolean = false,
+    val heightDp: Float = 52f
+)
+
+object TimelineTrackDefaults {
+    const val SIDEBAR_MIN_WIDTH_DP = 52f
+    const val SIDEBAR_NORMAL_THRESHOLD_DP = 74f
+    const val SIDEBAR_EXPANDED_THRESHOLD_DP = 118f
+    const val SIDEBAR_MAX_WIDTH_DP = 172f
+    const val SIDEBAR_DEFAULT_WIDTH_DP = 86f
+
+    const val TRACK_MIN_HEIGHT_DP = 36f
+    const val TRACK_COLLAPSED_HEIGHT_DP = 32f
+    const val TRACK_MAX_HEIGHT_DP = 144f
+
+    val defaultOrder: List<TrackType> = listOf(
+        TrackType.VIDEO,
+        TrackType.AUDIO,
+        TrackType.TEXT,
+        TrackType.SUBTITLE,
+        TrackType.OVERLAY,
+        TrackType.EFFECT
+    )
+
+    fun defaultHeightDp(trackType: TrackType): Float = when (trackType) {
+        TrackType.VIDEO -> 54f
+        TrackType.AUDIO -> 54f
+        TrackType.TEXT -> 48f
+        TrackType.SUBTITLE -> 48f
+        TrackType.OVERLAY -> 46f
+        TrackType.EFFECT -> 44f
+    }
+
+    fun focusedMinHeightDp(trackType: TrackType): Float = when (trackType) {
+        TrackType.AUDIO -> 88f
+        TrackType.VIDEO -> 80f
+        TrackType.TEXT -> 74f
+        TrackType.SUBTITLE -> 74f
+        else -> 64f
+    }
+
+    fun defaultStates(customHeights: Map<TrackType, Float> = emptyMap()): Map<TrackType, TrackHeaderState> =
+        defaultOrder.associateWith { track ->
+            TrackHeaderState(
+                heightDp = (customHeights[track] ?: defaultHeightDp(track))
+                    .coerceIn(TRACK_MIN_HEIGHT_DP, TRACK_MAX_HEIGHT_DP)
+            )
+        }
 }
 
 enum class KeyframeInterpolation(val label: String) {
@@ -148,123 +226,21 @@ enum class EditorBottomSheetType(val titleEn: String, val titleKm: String) {
     TRANSITION("Clip Transitions", "ចលនាផ្លាស់ប្តូរ"),
     ANIMATION("Keyframes & Clip Motion", "ចលនា និងឃីហ្វ្រេម"),
     CANVAS("Canvas & Social Presets", "ទំហំផ្ទាំង និងបណ្តាញសង្គម"),
-    ADJUST("Pro Color Grading & HSL", "កែពណ៌កម្រិតខ្ពស់"),
+    ADJUST("Pro Color Grading & HSL", "កែពណ៌កម្រិតខ្មស់"),
     SPEED("Speed & Curve Ramping", "ល្បឿន និងខ្សែកោងល្បឿន"),
-    STICKERS("Stickers & Khmer Badges", "ស្ទីគ័រ និងរូបតុបតែង"),
+    STICKERS("Stickers & Badges", "ស្ទីគ័រ និងរូបតុបតែង"),
     AI_TOOLS("Smart & AI Studio Tools", "ឧបករណ៍ឆ្លាតវៃ AI"),
     EXPORT("Master Video Export", "នាំចេញវីដេអូ")
 }
 
-data class VideoTemplateItem(
-    val id: String,
-    val titleEn: String,
-    val titleKm: String,
-    val category: String, // "Trending", "Cinematic", "Khmer New Year", "Water Festival", "Pchum Ben", "Khmer Wedding", "Reels"
-    val aspectRatio: String,
-    val durationLabel: String,
-    val clipCount: Int,
-    val drawableResId: Int,
-    val filterPreset: String,
-    val defaultTextOverlay: String,
-    val defaultFontName: String,
-    val bpm: Int
-)
-
 object AurisCutCatalog {
-    val templates = listOf(
-        VideoTemplateItem(
-            id = "tpl_trending_velocity",
-            titleEn = "Velocity Beat Drop",
-            titleKm = "ចង្វាក់ភ្លេងសម័យថ្មី",
-            category = "Trending",
-            aspectRatio = "9:16",
-            durationLabel = "00:15",
-            clipCount = 6,
-            drawableResId = R.drawable.img_template_trending_1795814473383,
-            filterPreset = "Urban",
-            defaultTextOverlay = "FEEL THE RHYTHM ⚡",
-            defaultFontName = "Space Grotesk",
-            bpm = 128
-        ),
-        VideoTemplateItem(
-            id = "tpl_cinematic_angkor",
-            titleEn = "Angkor Golden Twilight",
-            titleKm = "សម្រស់អង្គរពេលថ្ងៃលិច",
-            category = "Cinematic",
-            aspectRatio = "16:9",
-            durationLabel = "00:24",
-            clipCount = 5,
-            drawableResId = R.drawable.img_template_cinematic_1795814474174,
-            filterPreset = "Cinematic",
-            defaultTextOverlay = "ដែនដីសុវណ្ណភូមិ • អង្គរវត្ត",
-            defaultFontName = "Koulen (Khmer)",
-            bpm = 96
-        ),
-        VideoTemplateItem(
-            id = "tpl_water_festival",
-            titleEn = "Bon Om Touk Royal Regatta",
-            titleKm = "ពិធីបុណ្យអុំទូក បណ្តែតប្រទីប",
-            category = "Water Festival",
-            aspectRatio = "9:16",
-            durationLabel = "00:18",
-            clipCount = 4,
-            drawableResId = R.drawable.img_template_khmer_festival_1795814475129,
-            filterPreset = "Warm",
-            defaultTextOverlay = "សួស្តីពិធីបុណ្យអុំទូក 🛶✨",
-            defaultFontName = "Kantumruy Pro (Khmer)",
-            bpm = 115
-        ),
-        VideoTemplateItem(
-            id = "tpl_khmer_new_year",
-            titleEn = "Choul Chnam Thmey Celebration",
-            titleKm = "សួស្តីឆ្នាំថ្មី ប្រពៃណីជាតិខ្មែរ",
-            category = "Khmer New Year",
-            aspectRatio = "9:16",
-            durationLabel = "00:20",
-            clipCount = 5,
-            drawableResId = R.drawable.img_template_khmer_festival_1795814475129,
-            filterPreset = "Vintage",
-            defaultTextOverlay = "សិរីសួស្តី ជ័យមង្គល ឆ្នាំថ្មី",
-            defaultFontName = "Koulen (Khmer)",
-            bpm = 120
-        ),
-        VideoTemplateItem(
-            id = "tpl_pchum_ben",
-            titleEn = "Pchum Ben Heritage Pagoda",
-            titleKm = "ពិធីបុណ្យភ្ជុំបិណ្ឌ ប្រពៃណីខ្មែរ",
-            category = "Pchum Ben",
-            aspectRatio = "4:3",
-            durationLabel = "00:22",
-            clipCount = 4,
-            drawableResId = R.drawable.img_template_cinematic_1795814474174,
-            filterPreset = "Film",
-            defaultTextOverlay = "បុណ្យភ្ជុំបិណ្ឌ • សេចក្តីកតញ្ញូ",
-            defaultFontName = "Battambang (Khmer)",
-            bpm = 88
-        ),
-        VideoTemplateItem(
-            id = "tpl_khmer_wedding",
-            titleEn = "Royal Khmer Wedding Montage",
-            titleKm = "សិរីមង្គលអាពាហ៍ពិពាហ៍",
-            category = "Khmer Wedding",
-            aspectRatio = "16:9",
-            durationLabel = "00:30",
-            clipCount = 8,
-            drawableResId = R.drawable.img_hero_studio_1795814471893,
-            filterPreset = "Warm",
-            defaultTextOverlay = "សិរីមង្គលអាពាហ៍ពិពាហ៍ 💍",
-            defaultFontName = "Kantumruy Pro (Khmer)",
-            bpm = 92
-        )
-    )
-
     val effectCategories = mapOf(
         "Motion" to listOf("Camera Shake", "Kinetic Zoom", "Spin Pulse", "Whip Pan"),
         "Blur" to listOf("Anamorphic Bokeh", "Motion Blur", "Radial Focus", "Tilt-Shift"),
         "Glitch & RGB" to listOf("Chromatic Aberration", "RGB Split", "Digital Glitch", "Datamosh"),
         "Light & Cinematic" to listOf("Anamorphic Lens Flare", "Golden Glow", "Strobe Flash", "Light Leak"),
         "Retro & Film" to listOf("VHS 1998", "35mm Film Grain", "CRT Scanlines", "Pixelation", "Ghosting"),
-        "Particles" to listOf("Golden Sparks", "Khmer Lantern Embers", "Cyber Dust", "Rain Drops")
+        "Particles" to listOf("Golden Sparks", "Light Embers", "Cyber Dust", "Rain Drops")
     )
 
     val filterPresets = listOf(
@@ -275,22 +251,5 @@ object AurisCutCatalog {
     val transitionPresets = listOf(
         "None", "Fade", "Dissolve", "Crossfade", "Slide Left", "Slide Right",
         "Zoom In", "Zoom Out", "Motion Blur", "Wipe", "Spin", "Push", "Glitch", "Flash", "Shake", "3D Cube"
-    )
-
-    val khmerTitlePresets = listOf(
-        "សួស្តីឆ្នាំថ្មីប្រពៃណីជាតិខ្មែរ" to "Koulen (Khmer)",
-        "ពិធីបុណ្យអុំទូក បណ្តែតប្រទីប" to "Kantumruy Pro (Khmer)",
-        "សិរីមង្គលអាពាហ៍ពិពាហ៍" to "Koulen (Khmer)",
-        "បុណ្យភ្ជុំបិណ្ឌប្រពៃណីខ្មែរ" to "Battambang (Khmer)",
-        "សម្រស់ទឹកដីអង្គរ" to "Koulen (Khmer)",
-        "វីដេអូខ្លីប្រចាំថ្ងៃ • Vlog" to "Kantumruy Pro (Khmer)"
-    )
-
-    val builtInMusicTracks = listOf(
-        Triple("Phnom Penh Lo-Fi Sunset", 92, 18000L),
-        Triple("Cyber Bass Velocity 128", 128, 15000L),
-        Triple("Angkor Cinematic Orchestra", 84, 24000L),
-        Triple("Mekong Festival Drums (Roamvong)", 112, 20000L),
-        Triple("Trap Beat Drop Studio", 140, 16000L)
     )
 }

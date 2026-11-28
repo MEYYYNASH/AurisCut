@@ -58,15 +58,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.R
 import com.example.data.ProjectEntity
 import com.example.model.EditorBottomSheetType
+import com.example.ui.components.AurisCutLogoTile
 import com.example.ui.theme.AurisTheme
 import com.example.ui.theme.KhmerKantumruyFontFamily
 import com.example.ui.theme.aurisClickable
@@ -132,14 +131,9 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spacing.sm)
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_auriscut_logo_1795814469972),
-                            contentDescription = "AurisCut Logo",
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(1.dp, colors.divider, RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Crop
+                        AurisCutLogoTile(
+                            size = 40.dp,
+                            contentDescription = "AurisCut Logo"
                         )
                         Column {
                             Text(
@@ -556,12 +550,33 @@ fun ProjectGridCard(
                         contentScale = ContentScale.Crop
                     )
                 } else {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_template_cinematic_1795814474174),
-                        contentDescription = project.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(colors.surface2, colors.surface)
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.VideoLibrary,
+                                contentDescription = null,
+                                tint = colors.amber.copy(alpha = 0.8f),
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = project.aspectRatio,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.muted
+                            )
+                        }
+                    }
                 }
 
                 Box(

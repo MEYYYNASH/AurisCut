@@ -151,6 +151,7 @@ fun EditorToolBottomSheetHost(
     viewModel: AurisCutViewModel,
     onRequestAddOverlayMedia: () -> Unit,
     onRequestReplaceMedia: () -> Unit,
+    onRequestImportAudio: () -> Unit = {},
     onRequestVoicePermissionAndRecord: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -250,7 +251,7 @@ fun EditorToolBottomSheetHost(
             ) {
                 when (state.activeBottomSheet) {
                     EditorBottomSheetType.EDIT -> ClipEditToolSheet(state, viewModel, onRequestReplaceMedia)
-                    EditorBottomSheetType.AUDIO -> AudioStudioToolSheet(state, viewModel, onRequestVoicePermissionAndRecord)
+                    EditorBottomSheetType.AUDIO -> AudioStudioToolSheet(state, viewModel, onRequestImportAudio, onRequestVoicePermissionAndRecord)
                     EditorBottomSheetType.TEXT -> TextAndKhmerToolSheet(state, viewModel)
                     EditorBottomSheetType.CAPTIONS -> CaptionsAndSrtToolSheet(state, viewModel)
                     EditorBottomSheetType.OVERLAY -> OverlayMaskChromaToolSheet(state, viewModel, onRequestAddOverlayMedia)
@@ -539,6 +540,7 @@ private fun ClipEditToolSheet(
 private fun AudioStudioToolSheet(
     state: EditorWorkspaceState,
     viewModel: AurisCutViewModel,
+    onRequestImportAudio: () -> Unit,
     onRequestVoicePermissionAndRecord: () -> Unit
 ) {
     val colors = AurisTheme.colors
@@ -603,18 +605,18 @@ private fun AudioStudioToolSheet(
 
         when (selectedTab) {
             0 -> {
-                Text("Built-In Studio Music Library", style = MaterialTheme.typography.labelLarge, color = colors.amber)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(AurisCutCatalog.builtInMusicTracks) { (title, bpm, dur) ->
-                        OutlinedButton(
-                            onClick = { viewModel.addMusicTrackFromLibrary(title, bpm, dur) },
-                            shape = RoundedCornerShape(radius.button),
-                            border = BorderStroke(1.dp, colors.divider),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
-                        ) {
-                            Text("$title ($bpm BPM)", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
+                Button(
+                    onClick = onRequestImportAudio,
+                    shape = RoundedCornerShape(radius.button),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.amber, contentColor = colors.onAmber),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("import_audio_file_btn")
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Import Audio / Music File", fontWeight = FontWeight.Bold)
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -888,7 +890,7 @@ private fun TextAndKhmerToolSheet(
     val colors = AurisTheme.colors
     val radius = AurisTheme.radius
     var textInput by remember(state.selectedClipId) {
-        mutableStateOf(state.selectedClip?.textContent?.ifBlank { "សួស្តីកម្ពុជា • AurisCut" } ?: "សួស្តីកម្ពុជា • AurisCut")
+        mutableStateOf(state.selectedClip?.textContent.orEmpty())
     }
     val fonts = listOf(
         "Kantumruy Pro (Khmer)",
@@ -909,7 +911,8 @@ private fun TextAndKhmerToolSheet(
                 textInput = it
                 viewModel.mutateSelectedClip("Updated text content") { c -> c.copy(textContent = it, title = it.take(20)) }
             },
-            label = { Text("Khmer Unicode / English Text Layer") },
+            label = { Text("Title / Text Layer") },
+            placeholder = { Text("Enter Khmer Unicode or English text...") },
             colors = sheetTextFieldColors(),
             shape = RoundedCornerShape(radius.button),
             modifier = Modifier
@@ -946,7 +949,7 @@ private fun TextAndKhmerToolSheet(
             }
         }
 
-        Text("Khmer & Latin Bundled Font Families (.TTF):", style = MaterialTheme.typography.labelLarge, color = colors.amber)
+        Text("Font Families (.TTF):", style = MaterialTheme.typography.labelLarge, color = colors.amber)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(fonts) { font ->
                 FilterChip(
@@ -959,24 +962,6 @@ private fun TextAndKhmerToolSheet(
                     colors = sheetChipColors(),
                     border = sheetChipBorder(selectedFont == font)
                 )
-            }
-        }
-
-        Text("Cambodian Creator Khmer Title Presets:", style = MaterialTheme.typography.labelLarge, color = colors.amber)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(AurisCutCatalog.khmerTitlePresets) { (khmerTitle, khmerFont) ->
-                OutlinedButton(
-                    onClick = {
-                        textInput = khmerTitle
-                        selectedFont = khmerFont
-                        viewModel.addTextClip(khmerTitle, khmerFont, "#FFB020", isSubtitle = false)
-                    },
-                    shape = RoundedCornerShape(radius.button),
-                    border = BorderStroke(1.dp, colors.divider),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
-                ) {
-                    Text(khmerTitle)
-                }
             }
         }
 
@@ -1030,10 +1015,7 @@ private fun CaptionsAndSrtToolSheet(
     val colors = AurisTheme.colors
     val radius = AurisTheme.radius
     var srtEditorText by remember {
-        mutableStateOf(
-            "1\n00:00:00,500 --> 00:00:04,000\nសូមស្វាគមន៍មកកាន់ AurisCut Studio\n\n" +
-                "2\n00:00:04,200 --> 00:00:08,500\nគាំទ្រអក្សរខ្មែរ Unicode និង Karaoke Captions"
-        )
+        mutableStateOf(viewModel.exportSubtitlesToSrtString())
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1098,6 +1080,7 @@ private fun CaptionsAndSrtToolSheet(
             value = srtEditorText,
             onValueChange = { srtEditorText = it },
             label = { Text("SRT Timecode & Subtitle Content") },
+            placeholder = { Text("1\n00:00:00,000 --> 00:00:03,000\nSubtitle text...") },
             minLines = 3,
             maxLines = 5,
             colors = sheetTextFieldColors(),
@@ -1898,7 +1881,7 @@ private fun AiStudioToolSheet(
             value = aiPrompt,
             onValueChange = { aiPrompt = it },
             label = { Text("Optional Video Topic / Goal") },
-            placeholder = { Text("e.g. Phnom Penh street food vlog or Angkor travel reel") },
+            placeholder = { Text("Describe your video topic or creative goal...") },
             singleLine = true,
             colors = sheetTextFieldColors(),
             shape = RoundedCornerShape(radius.button),

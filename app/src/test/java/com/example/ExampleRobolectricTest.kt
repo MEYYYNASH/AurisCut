@@ -265,4 +265,84 @@ class ExampleRobolectricTest {
         assertEquals(3000L, com.example.ui.screens.AurisSplashConfig.MIN_DISPLAY_DURATION_MS)
         assertEquals(800, com.example.ui.screens.AurisSplashConfig.EXIT_IRIS_DURATION_MS)
     }
+
+    @Test
+    fun `TrackViewMode filters track types accurately and maps headers back to ALL`() {
+        assertTrue(com.example.model.TrackViewMode.ALL.matchesTrack(com.example.model.TrackType.VIDEO))
+        assertTrue(com.example.model.TrackViewMode.ALL.matchesTrack(com.example.model.TrackType.AUDIO))
+        assertTrue(com.example.model.TrackViewMode.VIDEO.matchesTrack(com.example.model.TrackType.VIDEO))
+        assertFalse(com.example.model.TrackViewMode.VIDEO.matchesTrack(com.example.model.TrackType.AUDIO))
+        assertTrue(com.example.model.TrackViewMode.AUDIO.matchesTrack(com.example.model.TrackType.AUDIO))
+        assertTrue(com.example.model.TrackViewMode.TEXT.matchesTrack(com.example.model.TrackType.TEXT))
+        assertTrue(com.example.model.TrackViewMode.SUBS.matchesTrack(com.example.model.TrackType.SUBTITLE))
+        assertEquals(
+            com.example.model.TrackViewMode.AUDIO,
+            com.example.model.TrackViewMode.fromTrackType(com.example.model.TrackType.AUDIO)
+        )
+    }
+
+    @Test
+    fun `PreferencesRepository parses and clamps track order and heights safely`() {
+        val parsedOrder = com.example.data.PreferencesRepository.parseTrackOrderCsv("AUDIO,TEXT,INVALID,VIDEO")
+        assertEquals(com.example.model.TrackType.AUDIO, parsedOrder[0])
+        assertEquals(com.example.model.TrackType.TEXT, parsedOrder[1])
+        assertEquals(com.example.model.TrackType.VIDEO, parsedOrder[2])
+        assertEquals(com.example.model.TrackType.entries.size, parsedOrder.size)
+
+        val parsedHeights = com.example.data.PreferencesRepository.parseTrackHeightsJson(
+            """{"AUDIO": 110.0, "VIDEO": 12.0, "TEXT": 300.0}"""
+        )
+        assertEquals(110f, parsedHeights[com.example.model.TrackType.AUDIO] ?: 0f, 0.01f)
+        assertEquals(
+            com.example.model.TimelineTrackDefaults.TRACK_MIN_HEIGHT_DP,
+            parsedHeights[com.example.model.TrackType.VIDEO] ?: 0f,
+            0.01f
+        )
+        assertEquals(
+            com.example.model.TimelineTrackDefaults.TRACK_MAX_HEIGHT_DP,
+            parsedHeights[com.example.model.TrackType.TEXT] ?: 0f,
+            0.01f
+        )
+    }
+
+    @Test
+    fun `AurisCutViewModel track switching, reorder, and lock controls preserve timeline clips`() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val vm = com.example.viewmodel.AurisCutViewModel(app)
+
+        // Default initial state should have zero hardcoded demo clips
+        assertTrue(vm.editorState.value.clips.isEmpty())
+
+        // Add a text clip to the timeline
+        vm.addTextClip("Hello Studio")
+        val initialClipCount = vm.editorState.value.clips.size
+        assertEquals(1, initialClipCount)
+        val clipId = vm.editorState.value.clips.first().id
+
+        // Click TEXT track header focuses TEXT view, clicking again returns to ALL without changing clips
+        vm.onTrackHeaderClicked(com.example.model.TrackType.TEXT)
+        assertEquals(com.example.model.TrackViewMode.TEXT, vm.editorState.value.trackViewMode)
+        assertEquals(initialClipCount, vm.editorState.value.clips.size)
+
+        vm.onTrackHeaderClicked(com.example.model.TrackType.TEXT)
+        assertEquals(com.example.model.TrackViewMode.ALL, vm.editorState.value.trackViewMode)
+
+        // Locking TEXT track prevents moving or deleting clips on TEXT track
+        vm.toggleTrackLock(com.example.model.TrackType.TEXT)
+        assertTrue(vm.editorState.value.isTrackLocked(com.example.model.TrackType.TEXT))
+        vm.moveClipPosition(clipId, 4000L, commitHistory = true)
+        assertEquals(0L, vm.editorState.value.clips.first().startTimeMs)
+
+        // Unlocking TEXT track allows repositioning
+        vm.toggleTrackLock(com.example.model.TrackType.TEXT)
+        vm.moveClipPosition(clipId, 4000L, commitHistory = true)
+        assertEquals(4000L, vm.editorState.value.clips.first().startTimeMs)
+
+        // Reordering track lines moves AUDIO before VIDEO
+        val beforeFirst = vm.editorState.value.trackOrder[0]
+        val beforeSecond = vm.editorState.value.trackOrder[1]
+        vm.reorderTrackLines(1, 0, persist = false)
+        assertEquals(beforeSecond, vm.editorState.value.trackOrder[0])
+        assertEquals(beforeFirst, vm.editorState.value.trackOrder[1])
+    }
 }

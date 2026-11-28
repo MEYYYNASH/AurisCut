@@ -24,8 +24,10 @@ import com.example.model.EditorBottomSheetType
 import com.example.model.KeyframeInterpolation
 import com.example.model.KeyframePoint
 import com.example.model.TimelineClip
+import com.example.model.TimelineTrackDefaults
+import com.example.model.TrackHeaderState
 import com.example.model.TrackType
-import com.example.model.VideoTemplateItem
+import com.example.model.TrackViewMode
 import com.example.update.OtaUpdateState
 import com.example.update.ReleaseManifest
 import com.example.update.UpdateManager
@@ -82,11 +84,15 @@ data class EditorWorkspaceState(
     val selectedClipId: String? = null,
     val clipboardClip: TimelineClip? = null,
     val beatMarkers: List<BeatMarker> = emptyList(),
+    val trackViewMode: TrackViewMode = TrackViewMode.ALL,
+    val trackOrder: List<TrackType> = TimelineTrackDefaults.defaultOrder,
+    val trackStates: Map<TrackType, TrackHeaderState> = TimelineTrackDefaults.defaultStates(),
+    val sidebarWidthDp: Float = TimelineTrackDefaults.SIDEBAR_DEFAULT_WIDTH_DP,
     val activeFilterPreset: String = "None",
     val filterIntensity: Float = 0.85f,
-    val customSavedFilters: List<String> = listOf("Khmer Golden Temple", "Anamorphic Teal & Orange"),
+    val customSavedFilters: List<String> = emptyList(),
     val colorAdjust: ColorAdjustmentState = ColorAdjustmentState(),
-    val savedAdjustmentPresets: List<String> = listOf("Studio Neutral", "Sunset Warmth", "Cyber Contrast"),
+    val savedAdjustmentPresets: List<String> = listOf("Studio Neutral", "Sunset Warmth", "High Contrast"),
     val canvasConfig: CanvasConfigState = CanvasConfigState(),
     val activeBottomSheet: EditorBottomSheetType = EditorBottomSheetType.NONE,
     val isBottomSheetExpanded: Boolean = false,
@@ -100,6 +106,10 @@ data class EditorWorkspaceState(
 ) {
     val selectedClip: TimelineClip?
         get() = clips.firstOrNull { it.id == selectedClipId } ?: clips.firstOrNull()
+
+    fun isTrackLocked(trackType: TrackType): Boolean = trackStates[trackType]?.isLocked == true
+    fun isTrackMuted(trackType: TrackType): Boolean = trackStates[trackType]?.isMuted == true
+    fun isTrackVisible(trackType: TrackType): Boolean = trackStates[trackType]?.isVisible != false
 }
 
 class AurisCutViewModel(application: Application) : AndroidViewModel(application) {
@@ -130,9 +140,6 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
 
     private val _showAboutUpdateScreen = MutableStateFlow(false)
     val showAboutUpdateScreen: StateFlow<Boolean> = _showAboutUpdateScreen.asStateFlow()
-
-    private val _previewTemplate = MutableStateFlow<VideoTemplateItem?>(null)
-    val previewTemplate: StateFlow<VideoTemplateItem?> = _previewTemplate.asStateFlow()
 
     private val _editorState = MutableStateFlow(EditorWorkspaceState())
     val editorState: StateFlow<EditorWorkspaceState> = _editorState.asStateFlow()
@@ -165,6 +172,15 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         // Load preferences and signal initial app readiness; also silently check OTA updates when enabled
         viewModelScope.launch {
             val prefs = preferencesRepository.preferencesFlow.firstOrNull()
+            if (prefs != null) {
+                val restoredOrder = PreferencesRepository.parseTrackOrderCsv(prefs.timelineTrackOrderCsv)
+                val restoredHeights = PreferencesRepository.parseTrackHeightsJson(prefs.timelineTrackHeightsJson)
+                _editorState.value = _editorState.value.copy(
+                    trackOrder = restoredOrder,
+                    trackStates = TimelineTrackDefaults.defaultStates(restoredHeights),
+                    sidebarWidthDp = prefs.timelineSidebarWidthDp
+                )
+            }
             _isInitialDataReady.value = true
             if (prefs != null && prefs.autoCheckUpdates) {
                 checkForOtaUpdates(
@@ -201,10 +217,6 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         _showAboutUpdateScreen.value = false
     }
 
-    fun openTemplatePreview(template: VideoTemplateItem?) {
-        _previewTemplate.value = template
-    }
-
     // =========================================================================
     // PROJECT SYSTEM (Create, Open, Autosave, Rename, Duplicate, Trash, Restore)
     // =========================================================================
@@ -216,9 +228,9 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         initialBottomSheet: EditorBottomSheetType = EditorBottomSheetType.NONE
     ) {
         viewModelScope.launch {
-            val defaultClips = buildInitialClipsFromUris(uris)
-            val totalDur = defaultClips.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(10_000L) ?: 15_000L
-            val serialized = serializeClipsToJson(defaultClips)
+            val initialClips = buildInitialClipsFromUris(uris)
+            val totalDur = initialClips.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(10_000L) ?: 10_000L
+            val serialized = serializeClipsToJson(initialClips)
             val entity = ProjectEntity(
                 title = initialTitle,
                 status = "Draft",
@@ -231,100 +243,28 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
             val newId = projectRepository.saveProject(entity)
             undoStack.clear()
             redoStack.clear()
+            val prefs = preferencesState.value
+            val currentOrder = _editorState.value.trackOrder.ifEmpty {
+                PreferencesRepository.parseTrackOrderCsv(prefs.timelineTrackOrderCsv)
+            }
+            val currentHeights = PreferencesRepository.parseTrackHeightsJson(prefs.timelineTrackHeightsJson)
             _editorState.value = EditorWorkspaceState(
                 projectId = newId,
                 projectTitle = initialTitle,
                 totalDurationMs = totalDur,
-                clips = defaultClips,
-                selectedClipId = defaultClips.firstOrNull()?.id,
-                beatMarkers = generateDefaultBeatMarkers(totalDur, 120),
+                clips = initialClips,
+                selectedClipId = initialClips.firstOrNull()?.id,
+                beatMarkers = emptyList(),
+                trackOrder = currentOrder,
+                trackStates = TimelineTrackDefaults.defaultStates(currentHeights),
+                sidebarWidthDp = _editorState.value.sidebarWidthDp,
                 canvasConfig = CanvasConfigState(aspectRatio = aspectRatio),
                 activeBottomSheet = initialBottomSheet,
                 statusBannerMessage = if (uris.isNotEmpty()) {
                     "Imported ${uris.size} media clip(s) into project."
                 } else {
-                    "Created new multi-track studio project."
+                    "New studio project ready — tap + to add media, audio, text, or subtitles."
                 }
-            )
-            _isEditorOpen.value = true
-        }
-    }
-
-    fun createProjectFromTemplate(template: VideoTemplateItem) {
-        viewModelScope.launch {
-            val isKhmer = preferencesState.value.isKhmerLocale
-            val title = if (isKhmer) template.titleKm else template.titleEn
-            val clips = listOf(
-                TimelineClip(
-                    id = "clip_vid_1",
-                    trackType = TrackType.VIDEO,
-                    title = "${template.category} Scene 1",
-                    startTimeMs = 0L,
-                    durationMs = 6000L,
-                    transitionAfter = "Crossfade"
-                ),
-                TimelineClip(
-                    id = "clip_vid_2",
-                    trackType = TrackType.VIDEO,
-                    title = "${template.category} Scene 2",
-                    startTimeMs = 6000L,
-                    durationMs = 6000L,
-                    speed = 1.25f,
-                    speedRampPreset = "Velocity"
-                ),
-                TimelineClip(
-                    id = "clip_aud_1",
-                    trackType = TrackType.AUDIO,
-                    title = "${template.category} Master Track (${template.bpm} BPM)",
-                    startTimeMs = 0L,
-                    durationMs = 12000L,
-                    eqPreset = "Bass Boost"
-                ),
-                TimelineClip(
-                    id = "clip_txt_1",
-                    trackType = TrackType.TEXT,
-                    title = template.defaultTextOverlay,
-                    startTimeMs = 500L,
-                    durationMs = 8000L,
-                    textContent = template.defaultTextOverlay,
-                    fontFamilyName = template.defaultFontName,
-                    fontSizeSp = 28f,
-                    textColorHex = "#F59E0B"
-                ),
-                TimelineClip(
-                    id = "clip_sub_1",
-                    trackType = TrackType.SUBTITLE,
-                    title = "Khmer / English Karaoke Subtitle",
-                    startTimeMs = 1000L,
-                    durationMs = 9500L,
-                    textContent = "សូមស្វាគមន៍មកកាន់ AurisCut • ${template.titleEn}",
-                    fontFamilyName = "Kantumruy Pro (Khmer)",
-                    isKaraokeHighlight = true
-                )
-            )
-            val totalDur = 12000L
-            val entity = ProjectEntity(
-                title = title,
-                status = "Draft",
-                aspectRatio = template.aspectRatio,
-                durationMs = totalDur,
-                timelineJson = serializeClipsToJson(clips),
-                filterPreset = template.filterPreset
-            )
-            val newId = projectRepository.saveProject(entity)
-            undoStack.clear()
-            redoStack.clear()
-            _previewTemplate.value = null
-            _editorState.value = EditorWorkspaceState(
-                projectId = newId,
-                projectTitle = title,
-                totalDurationMs = totalDur,
-                clips = clips,
-                selectedClipId = clips.first().id,
-                beatMarkers = generateDefaultBeatMarkers(totalDur, template.bpm),
-                activeFilterPreset = template.filterPreset,
-                canvasConfig = CanvasConfigState(aspectRatio = template.aspectRatio),
-                statusBannerMessage = "Loaded '${template.titleEn}' template (${template.bpm} BPM)."
             )
             _isEditorOpen.value = true
         }
@@ -333,21 +273,29 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     fun openSavedProject(project: ProjectEntity) {
         pausePlayback()
         val parsedClips = deserializeClipsFromJson(project.timelineJson)
-            .ifEmpty { buildInitialClipsFromUris(emptyList()) }
-        val totalDur = parsedClips.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(project.durationMs) ?: 15000L
+        val totalDur = parsedClips.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(project.durationMs.coerceAtLeast(10_000L))
+            ?: project.durationMs.coerceAtLeast(10_000L)
         undoStack.clear()
         redoStack.clear()
+        val prefs = preferencesState.value
+        val currentOrder = _editorState.value.trackOrder.ifEmpty {
+            PreferencesRepository.parseTrackOrderCsv(prefs.timelineTrackOrderCsv)
+        }
+        val currentHeights = PreferencesRepository.parseTrackHeightsJson(prefs.timelineTrackHeightsJson)
         _editorState.value = EditorWorkspaceState(
             projectId = project.id,
             projectTitle = project.title,
             totalDurationMs = totalDur,
             clips = parsedClips,
             selectedClipId = parsedClips.firstOrNull()?.id,
-            beatMarkers = generateDefaultBeatMarkers(totalDur, 120),
+            beatMarkers = emptyList(),
+            trackOrder = currentOrder,
+            trackStates = TimelineTrackDefaults.defaultStates(currentHeights),
+            sidebarWidthDp = _editorState.value.sidebarWidthDp,
             activeFilterPreset = project.filterPreset,
             filterIntensity = project.filterIntensity,
             canvasConfig = CanvasConfigState(aspectRatio = project.aspectRatio),
-            statusBannerMessage = "Opened '${project.title}' (${project.status})."
+            statusBannerMessage = "Opened '${project.title}'."
         )
         _isEditorOpen.value = true
     }
@@ -523,6 +471,168 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         _editorState.value = _editorState.value.copy(selectedClipId = clipId)
     }
 
+    // =========================================================================
+    // INTERACTIVE TRACK VIEW SWITCHING, SIDEBAR RESIZING & TRACK CONTROLS
+    // =========================================================================
+
+    fun setTrackViewMode(mode: TrackViewMode) {
+        _editorState.value = _editorState.value.copy(trackViewMode = mode)
+    }
+
+    fun onTrackHeaderClicked(trackType: TrackType) {
+        val current = _editorState.value.trackViewMode
+        val mappedMode = TrackViewMode.fromTrackType(trackType)
+        val nextMode = when {
+            mappedMode == null -> TrackViewMode.ALL
+            current == mappedMode -> TrackViewMode.ALL
+            else -> mappedMode
+        }
+        _editorState.value = _editorState.value.copy(trackViewMode = nextMode)
+    }
+
+    fun toggleTrackVisibility(trackType: TrackType) {
+        val state = _editorState.value
+        val current = state.trackStates[trackType]
+            ?: TrackHeaderState(heightDp = TimelineTrackDefaults.defaultHeightDp(trackType))
+        val updated = state.trackStates.toMutableMap().apply {
+            put(trackType, current.copy(isVisible = !current.isVisible))
+        }
+        _editorState.value = state.copy(
+            trackStates = updated,
+            statusBannerMessage = if (current.isVisible) {
+                "Hid ${trackType.labelEn} track from preview."
+            } else {
+                "Showing ${trackType.labelEn} track in preview."
+            }
+        )
+    }
+
+    fun toggleTrackMute(trackType: TrackType) {
+        val state = _editorState.value
+        val current = state.trackStates[trackType]
+            ?: TrackHeaderState(heightDp = TimelineTrackDefaults.defaultHeightDp(trackType))
+        val nextMuted = !current.isMuted
+        val updated = state.trackStates.toMutableMap().apply {
+            put(trackType, current.copy(isMuted = nextMuted))
+        }
+        _editorState.value = state.copy(
+            trackStates = updated,
+            statusBannerMessage = if (nextMuted) {
+                "Muted ${trackType.labelEn} track."
+            } else {
+                "Unmuted ${trackType.labelEn} track."
+            }
+        )
+    }
+
+    fun toggleTrackLock(trackType: TrackType) {
+        val state = _editorState.value
+        val current = state.trackStates[trackType]
+            ?: TrackHeaderState(heightDp = TimelineTrackDefaults.defaultHeightDp(trackType))
+        val nextLocked = !current.isLocked
+        val updated = state.trackStates.toMutableMap().apply {
+            put(trackType, current.copy(isLocked = nextLocked))
+        }
+        _editorState.value = state.copy(
+            trackStates = updated,
+            statusBannerMessage = if (nextLocked) {
+                "Locked ${trackType.labelEn} track."
+            } else {
+                "Unlocked ${trackType.labelEn} track."
+            }
+        )
+    }
+
+    fun toggleTrackCollapse(trackType: TrackType) {
+        val state = _editorState.value
+        val current = state.trackStates[trackType]
+            ?: TrackHeaderState(heightDp = TimelineTrackDefaults.defaultHeightDp(trackType))
+        val updated = state.trackStates.toMutableMap().apply {
+            put(trackType, current.copy(isCollapsed = !current.isCollapsed))
+        }
+        _editorState.value = state.copy(trackStates = updated)
+    }
+
+    fun setTrackHeightDp(trackType: TrackType, heightDp: Float, persist: Boolean = false) {
+        val state = _editorState.value
+        val clamped = heightDp.coerceIn(
+            TimelineTrackDefaults.TRACK_MIN_HEIGHT_DP,
+            TimelineTrackDefaults.TRACK_MAX_HEIGHT_DP
+        )
+        val current = state.trackStates[trackType]
+            ?: TrackHeaderState(heightDp = TimelineTrackDefaults.defaultHeightDp(trackType))
+        val updated = state.trackStates.toMutableMap().apply {
+            put(trackType, current.copy(heightDp = clamped, isCollapsed = false))
+        }
+        _editorState.value = state.copy(trackStates = updated)
+        if (persist) {
+            val mapToSave = updated.mapValues { it.value.heightDp }
+            viewModelScope.launch { preferencesRepository.setTimelineTrackHeights(mapToSave) }
+        }
+    }
+
+    fun resetTrackHeight(trackType: TrackType) {
+        setTrackHeightDp(trackType, TimelineTrackDefaults.defaultHeightDp(trackType), persist = true)
+    }
+
+    fun setSidebarWidthDp(widthDp: Float, persist: Boolean = false) {
+        val clamped = widthDp.coerceIn(
+            TimelineTrackDefaults.SIDEBAR_MIN_WIDTH_DP,
+            TimelineTrackDefaults.SIDEBAR_MAX_WIDTH_DP
+        )
+        _editorState.value = _editorState.value.copy(sidebarWidthDp = clamped)
+        if (persist) {
+            viewModelScope.launch { preferencesRepository.setTimelineSidebarWidthDp(clamped) }
+        }
+    }
+
+    fun reorderTrackLines(fromIndex: Int, toIndex: Int, persist: Boolean = true) {
+        val current = _editorState.value.trackOrder.toMutableList()
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
+        val moved = current.removeAt(fromIndex)
+        current.add(toIndex, moved)
+        _editorState.value = _editorState.value.copy(trackOrder = current)
+        if (persist) {
+            viewModelScope.launch { preferencesRepository.setTimelineTrackOrder(current) }
+        }
+    }
+
+    fun moveTrackByOffset(trackType: TrackType, delta: Int) {
+        val order = _editorState.value.trackOrder
+        val idx = order.indexOf(trackType)
+        if (idx < 0) return
+        val target = (idx + delta).coerceIn(0, order.lastIndex)
+        reorderTrackLines(idx, target, persist = true)
+    }
+
+    fun moveClipPosition(clipId: String, rawStartTimeMs: Long, commitHistory: Boolean) {
+        val state = _editorState.value
+        val clip = state.clips.firstOrNull { it.id == clipId } ?: return
+        if (clip.isLocked || state.isTrackLocked(clip.trackType)) {
+            if (commitHistory) setBannerMessage("${clip.trackType.labelEn} clip is locked.")
+            return
+        }
+        val clamped = rawStartTimeMs.coerceAtLeast(0L)
+        val snapped = if (state.snapToClipAndMarker) {
+            findNearestSnapPoint(clamped, state)
+        } else {
+            clamped
+        }
+        val updated = state.clips.map {
+            if (it.id == clipId) it.copy(startTimeMs = snapped) else it
+        }
+        if (commitHistory) {
+            updateClipsWithHistory(updated, clipId, "Moved '${clip.title}' to ${snapped / 1000f}s.")
+        } else {
+            val maxEnd = updated.maxOfOrNull { it.endTimeMs }?.coerceAtLeast(10_000L) ?: 10_000L
+            _editorState.value = state.copy(
+                clips = updated,
+                selectedClipId = clipId,
+                totalDurationMs = maxEnd
+            )
+        }
+    }
+
     fun openBottomSheet(sheet: EditorBottomSheetType) {
         _editorState.value = _editorState.value.copy(
             activeBottomSheet = sheet
@@ -599,8 +709,8 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     fun splitSelectedClipAtPlayhead() {
         val state = _editorState.value
         val clip = state.selectedClip ?: return
-        if (clip.isLocked) {
-            setBannerMessage("Clip '${clip.title}' is locked. Unlock to split.")
+        if (clip.isLocked || state.isTrackLocked(clip.trackType)) {
+            setBannerMessage("'${clip.title}' is locked. Unlock to split.")
             return
         }
         val playhead = state.currentPlayheadMs
@@ -632,24 +742,26 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun trimSelectedClip(newDurationMs: Long, shiftStartMs: Long = 0L) {
-        val clip = _editorState.value.selectedClip ?: return
-        if (clip.isLocked) {
-            setBannerMessage("Clip is locked.")
+        val state = _editorState.value
+        val clip = state.selectedClip ?: return
+        if (clip.isLocked || state.isTrackLocked(clip.trackType)) {
+            setBannerMessage("Track or clip is locked.")
             return
         }
         val safeDur = newDurationMs.coerceIn(500L, 60_000L)
         val safeStart = (clip.startTimeMs + shiftStartMs).coerceAtLeast(0L)
-        val updated = _editorState.value.clips.map {
+        val updated = state.clips.map {
             if (it.id == clip.id) it.copy(startTimeMs = safeStart, durationMs = safeDur) else it
         }
         updateClipsWithHistory(updated, clip.id, "Trimmed '${clip.title}' to ${safeDur / 1000f}s.")
     }
 
     fun nudgeSelectedClipPosition(deltaMs: Long) {
-        val clip = _editorState.value.selectedClip ?: return
-        if (clip.isLocked) return
+        val state = _editorState.value
+        val clip = state.selectedClip ?: return
+        if (clip.isLocked || state.isTrackLocked(clip.trackType)) return
         val newStart = (clip.startTimeMs + deltaMs).coerceAtLeast(0L)
-        val updated = _editorState.value.clips.map {
+        val updated = state.clips.map {
             if (it.id == clip.id) it.copy(startTimeMs = newStart) else it
         }
         updateClipsWithHistory(updated, clip.id, "Repositioned '${clip.title}' to ${newStart}ms.")
@@ -658,12 +770,8 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     fun deleteSelectedClip(ripple: Boolean) {
         val state = _editorState.value
         val clip = state.selectedClip ?: return
-        if (clip.isLocked) {
+        if (clip.isLocked || state.isTrackLocked(clip.trackType)) {
             setBannerMessage("Cannot delete a locked clip.")
-            return
-        }
-        if (state.clips.size <= 1) {
-            setBannerMessage("At least one clip must remain on the timeline.")
             return
         }
         val remaining = state.clips.filter { it.id != clip.id }.map { other ->
@@ -673,7 +781,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
                 other
             }
         }
-        val msg = if (ripple) "Ripple deleted '${clip.title}' and closed track gap." else "Deleted '${clip.title}'."
+        val msg = if (ripple) "Ripple deleted '${clip.title}'." else "Deleted '${clip.title}'."
         updateClipsWithHistory(remaining, remaining.firstOrNull()?.id, msg)
     }
 
@@ -761,8 +869,13 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun mutateSelectedClip(description: String, transform: (TimelineClip) -> TimelineClip) {
-        val clip = _editorState.value.selectedClip ?: return
-        val updated = _editorState.value.clips.map {
+        val state = _editorState.value
+        val clip = state.selectedClip ?: return
+        if (state.isTrackLocked(clip.trackType)) {
+            setBannerMessage("${clip.trackType.labelEn} track is locked.")
+            return
+        }
+        val updated = state.clips.map {
             if (it.id == clip.id) transform(it) else it
         }
         updateClipsWithHistory(updated, clip.id, description)
@@ -772,23 +885,28 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     // AUDIO, MUSIC, VOICEOVER RECORDING, BEAT MARKERS & EXTRACT AUDIO
     // =========================================================================
 
-    fun addMusicTrackFromLibrary(title: String, bpm: Int, durationMs: Long) {
+    fun addAudioFileUriToTimeline(uri: Uri, displayName: String? = null) {
         val state = _editorState.value
+        val label = displayName?.takeIf { it.isNotBlank() }
+            ?: uri.lastPathSegment?.substringAfterLast('/')
+            ?: "Audio Track"
+        val cursorMs = state.clips
+            .filter { it.trackType == TrackType.AUDIO }
+            .maxOfOrNull { it.endTimeMs } ?: 0L
         val audioClip = TimelineClip(
             id = "aud_${UUID.randomUUID().toString().take(6)}",
             trackType = TrackType.AUDIO,
-            title = "$title ($bpm BPM)",
-            startTimeMs = 0L,
-            durationMs = durationMs,
-            fadeInMs = 500L,
-            fadeOutMs = 800L
+            title = label.take(32),
+            mediaUri = uri.toString(),
+            startTimeMs = cursorMs,
+            durationMs = 15_000L,
+            fadeInMs = 300L,
+            fadeOutMs = 500L
         )
-        val beats = generateDefaultBeatMarkers(durationMs, bpm)
-        _editorState.value = state.copy(beatMarkers = beats)
         updateClipsWithHistory(
             state.clips + audioClip,
             audioClip.id,
-            "Added '$title' with ${beats.size} auto-synced beat markers."
+            "Imported audio '${audioClip.title}' to Audio Track."
         )
     }
 
@@ -944,7 +1062,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         isSubtitle: Boolean = false
     ) {
         val state = _editorState.value
-        val cleanText = text.trim().ifEmpty { "សួស្តី AurisCut Studio" }
+        val cleanText = text.trim().ifEmpty { if (isSubtitle) "Subtitle" else "Title Text" }
         val clip = TimelineClip(
             id = "${if (isSubtitle) "sub" else "txt"}_${UUID.randomUUID().toString().take(6)}",
             trackType = if (isSubtitle) TrackType.SUBTITLE else TrackType.TEXT,
@@ -965,9 +1083,12 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
 
     fun speakTextWithTts(text: String) {
         val clean = text.ifBlank { _editorState.value.selectedClip?.textContent.orEmpty() }
-            .ifBlank { "AurisCut Professional Video Editor" }
+        if (clean.isBlank()) {
+            setBannerMessage("Enter text first to preview Text-to-Speech.")
+            return
+        }
         textToSpeech?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "auriscut_tts_utt")
-        setBannerMessage("Playing Text-to-Speech voiceover preview: '$clean'")
+        setBannerMessage("Playing Text-to-Speech preview: '$clean'")
     }
 
     fun importSrtContent(rawSrt: String) {
@@ -1013,9 +1134,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         val subs = _editorState.value.clips
             .filter { it.trackType == TrackType.SUBTITLE || it.trackType == TrackType.TEXT }
             .sortedBy { it.startTimeMs }
-        if (subs.isEmpty()) {
-            return "1\n00:00:00,000 --> 00:00:04,000\nសូមស្វាគមន៍មកកាន់ AurisCut Studio\n"
-        }
+        if (subs.isEmpty()) return ""
         val sb = StringBuilder()
         subs.forEachIndexed { idx, clip ->
             sb.append(idx + 1).append('\n')
@@ -1465,59 +1584,18 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
     // =========================================================================
 
     private fun buildInitialClipsFromUris(uris: List<Uri>): List<TimelineClip> {
-        val videoClips = if (uris.isNotEmpty()) {
-            uris.mapIndexed { idx, uri ->
-                TimelineClip(
-                    id = "vid_${idx + 1}",
-                    trackType = TrackType.VIDEO,
-                    title = "Clip ${idx + 1}",
-                    mediaUri = uri.toString(),
-                    startTimeMs = idx * 5000L,
-                    durationMs = 5000L,
-                    transitionAfter = if (idx < uris.lastIndex) "Crossfade" else "None"
-                )
-            }
-        } else {
-            listOf(
-                TimelineClip(
-                    id = "vid_1",
-                    trackType = TrackType.VIDEO,
-                    title = "Main Studio Clip 1",
-                    startTimeMs = 0L,
-                    durationMs = 7500L,
-                    transitionAfter = "Crossfade"
-                ),
-                TimelineClip(
-                    id = "vid_2",
-                    trackType = TrackType.VIDEO,
-                    title = "B-Roll Action Cut 2",
-                    startTimeMs = 7500L,
-                    durationMs = 7500L
-                )
+        if (uris.isEmpty()) return emptyList()
+        return uris.mapIndexed { idx, uri ->
+            TimelineClip(
+                id = "vid_${idx + 1}",
+                trackType = TrackType.VIDEO,
+                title = uri.lastPathSegment?.substringAfterLast('/')?.take(28) ?: "Clip ${idx + 1}",
+                mediaUri = uri.toString(),
+                startTimeMs = idx * 5000L,
+                durationMs = 5000L,
+                transitionAfter = if (idx < uris.lastIndex) "Crossfade" else "None"
             )
         }
-        val totalDur = videoClips.maxOfOrNull { it.endTimeMs } ?: 15000L
-        val audioClip = TimelineClip(
-            id = "aud_master",
-            trackType = TrackType.AUDIO,
-            title = "Phnom Penh Lo-Fi Sunset (92 BPM)",
-            startTimeMs = 0L,
-            durationMs = totalDur,
-            fadeInMs = 400L,
-            fadeOutMs = 600L
-        )
-        val khmerTextClip = TimelineClip(
-            id = "txt_welcome",
-            trackType = TrackType.TEXT,
-            title = "សូមស្វាគមន៍ AurisCut",
-            startTimeMs = 500L,
-            durationMs = 5500L,
-            textContent = "សូមស្វាគមន៍មកកាន់ AurisCut ✨",
-            fontFamilyName = "Kantumruy Pro (Khmer)",
-            fontSizeSp = 24f,
-            textColorHex = "#22D3EE"
-        )
-        return videoClips + audioClip + khmerTextClip
     }
 
     private fun generateDefaultBeatMarkers(totalDurationMs: Long, bpm: Int): List<BeatMarker> {
@@ -1560,6 +1638,10 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
                 put("fontFamilyName", c.fontFamilyName)
                 put("textColorHex", c.textColorHex)
                 put("transitionAfter", c.transitionAfter)
+                put("isMuted", c.isMuted)
+                put("isLocked", c.isLocked)
+                put("isHidden", c.isHidden)
+                put("isKaraokeHighlight", c.isKaraokeHighlight)
             }
             arr.put(obj)
         }
@@ -1594,7 +1676,11 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
                         textContent = obj.optString("textContent", ""),
                         fontFamilyName = obj.optString("fontFamilyName", "Kantumruy Pro (Khmer)"),
                         textColorHex = obj.optString("textColorHex", "#FFFFFF"),
-                        transitionAfter = obj.optString("transitionAfter", "None")
+                        transitionAfter = obj.optString("transitionAfter", "None"),
+                        isMuted = obj.optBoolean("isMuted", false),
+                        isLocked = obj.optBoolean("isLocked", false),
+                        isHidden = obj.optBoolean("isHidden", false),
+                        isKaraokeHighlight = obj.optBoolean("isKaraokeHighlight", false)
                     )
                 )
             }
