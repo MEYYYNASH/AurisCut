@@ -2,15 +2,16 @@
   "versionName": "1.0.2",
   "versionCode": 3,
   "releaseDate": "2026-11-27",
-  "releaseTimestampMs": 1795826400000,
+  "releaseTimestampMs": 1795825604636,
   "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.2/AurisCut-v1.0.2.apk",
-  "sha256": "7b28ce146e9aef459fd07eda230a5fd82b2f1b3173261884b5881fc9b41f1e02",
+  "sha256": "2689bd7ee0ec2b67c460dbe1ad83381f3a22e490d95af67cffd5d6551c23194d",
   "mandatory": false,
   "notes": [
-    "feat(timeline): add interactive track view switching (ALL, VIDEO, AUDIO, TEXT, SUBS)",
-    "feat(timeline): add resizable track sidebar, track height dividers, mute/visibility/lock controls, and hold-to-reorder tracks & clips",
-    "refactor(brand): update adaptive launcher icon and studio headers to the AurisCut split-play amber mark",
-    "chore(clean): remove all hardcoded demo templates, sample clips, and verification test benches"
+    "feat: add audio file import and timeline layout persistence",
+    "feat: implement splash screen and signing check",
+    "refactor: update UI labels and increment version",
+    "chore: migrate project repository to MEYYYNASH/AurisCut",
+    "feat(update): implement OTA update manager and UI"
   ],
   "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.0.2"
 }
