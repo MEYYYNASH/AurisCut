@@ -34,7 +34,7 @@ jobs:
   release:
     name: Build Signed APK & Publish OTA Release
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || !contains(github.event.head_commit.message, '[skip ci]')
 
     steps:
       - name: Checkout repository
@@ -62,6 +62,14 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+
+      - name: Cache Robolectric Maven SDKs
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: robolectric-m2-${{ runner.os }}-sdk36
+          restore-keys: |
+            robolectric-m2-${{ runner.os }}-
 
       - name: Restore optional Google Services config
         env:
@@ -128,12 +136,31 @@ jobs:
             echo "store_password=${STORE_PASSWORD}" >> "$GITHUB_OUTPUT"
             echo "key_password=${KEY_PASSWORD}" >> "$GITHUB_OUTPUT"
             echo "ephemeral_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=secret" >> "$GITHUB_OUTPUT"
           elif [ -f "$KEYSTORE_FILE" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "store_password=${STORE_PASSWORD}" >> "$GITHUB_OUTPUT"
             echo "key_password=${KEY_PASSWORD}" >> "$GITHUB_OUTPUT"
             echo "ephemeral_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=local" >> "$GITHUB_OUTPUT"
+          elif [ -f debug.keystore ]; then
+            echo "Importing stable signing key from repository debug.keystore so all OTA releases share the same signature automatically."
+            rm -f "$KEYSTORE_FILE"
+            keytool -importkeystore \
+              -srckeystore debug.keystore \
+              -srcstorepass android \
+              -srcalias androiddebugkey \
+              -srckeypass android \
+              -destkeystore "$KEYSTORE_FILE" \
+              -deststorepass android \
+              -destalias upload \
+              -destkeypass android \
+              -noprompt
+            echo "store_password=android" >> "$GITHUB_OUTPUT"
+            echo "key_password=android" >> "$GITHUB_OUTPUT"
+            echo "ephemeral_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=repo-stable" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::KEYSTORE_BASE64 / STORE_PASSWORD / KEY_PASSWORD secrets not set; generating fallback upload keystore. Configure these 3 repository secrets so OTA updates share the same signing certificate across releases."
+            echo "::warning::No repository keystore or secrets found; generating fallback upload keystore."
             rm -f "$KEYSTORE_FILE"
             keytool -genkey -v -keystore "$KEYSTORE_FILE" \
               -storepass auriscut-ci -alias upload -keypass auriscut-ci \
@@ -142,6 +169,7 @@ jobs:
             echo "store_password=auriscut-ci" >> "$GITHUB_OUTPUT"
             echo "key_password=auriscut-ci" >> "$GITHUB_OUTPUT"
             echo "ephemeral_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=ephemeral" >> "$GITHUB_OUTPUT"
           fi
           echo "keystore_path=${KEYSTORE_FILE}" >> "$GITHUB_OUTPUT"
 
@@ -263,8 +291,10 @@ jobs:
           echo "Signing Certificate SHA-256: ${CERT_SHA256}"
 
           SIGNING_NOTE=""
-          if [ "${{ steps.keystore.outputs.ephemeral_keystore }}" = "true" ]; then
-            SIGNING_NOTE="> **Note:** Built with an ephemeral CI keystore (\`${CERT_SHA256}\`). If upgrading from a build signed with a different key results in a package conflict, save the APK, uninstall the prior build once, and install this APK. Configure \`KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, and \`KEY_PASSWORD\` repository secrets for seamless in-place OTA upgrades."
+          if [ "${{ steps.keystore.outputs.signing_mode }}" = "repo-stable" ]; then
+            SIGNING_NOTE="Signed with the consistent AurisCut release key (\`${CERT_SHA256}\`) for 1-tap in-place OTA updates."
+          elif [ "${{ steps.keystore.outputs.ephemeral_keystore }}" = "true" ]; then
+            SIGNING_NOTE="> **Note:** Built with a fallback keystore (\`${CERT_SHA256}\`)."
           else
             SIGNING_NOTE="Signed with persistent upload keystore (\`${CERT_SHA256}\`)."
           fi

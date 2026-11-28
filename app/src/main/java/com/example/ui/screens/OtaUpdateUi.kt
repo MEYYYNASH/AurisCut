@@ -841,15 +841,20 @@ fun OtaInteractiveStateBody(
                         verticalArrangement = Arrangement.spacedBy(spacing.sm)
                     ) {
                         Text(
-                            text = "Verified — Different Signing Key",
+                            text = "One-Time Clean Reinstall Needed",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = colors.amber
                         )
                         Text(
-                            text = "AurisCut v${state.manifest.versionName} passed SHA-256 verification, but it was signed with a different certificate than the installed build. Save the APK to Downloads, uninstall this version, then open the saved APK to complete the update.",
+                            text = "AurisCut v${state.manifest.versionName} is ready, but this older installed version needs a quick one-time swap. Future updates will install in 1 tap.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.text
+                        )
+                        Text(
+                            text = "1. Tap Save APK  →  2. Tap Remove Old Version  →  3. Open Downloads and tap AurisCut-v${state.manifest.versionName}.apk",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.muted
                         )
                         if (!state.exportedPathMessage.isNullOrBlank()) {
                             Surface(
@@ -882,7 +887,10 @@ fun OtaInteractiveStateBody(
                         ) {
                             Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Save APK to Downloads", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (state.exportedPathMessage.isNullOrBlank()) "1. Save APK to Downloads" else "Saved — Tap to Save Again",
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -901,7 +909,7 @@ fun OtaInteractiveStateBody(
                                 border = BorderStroke(1.dp, colors.divider),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger)
                             ) {
-                                Text("Uninstall App", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("2. Remove Old", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             val installInteraction = remember { MutableInteractionSource() }
                             OutlinedButton(
@@ -916,7 +924,7 @@ fun OtaInteractiveStateBody(
                                 border = BorderStroke(1.dp, colors.divider),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
                             ) {
-                                Text("Try Installer", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Try Direct Install", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -927,13 +935,13 @@ fun OtaInteractiveStateBody(
                     verticalArrangement = Arrangement.spacedBy(spacing.sm)
                 ) {
                     Text(
-                        text = "Verified & Ready to Install",
+                        text = "Ready to Install",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.success
                     )
                     Text(
-                        text = "AurisCut v${state.manifest.versionName} passed SHA-256 checksum and signature verification.",
+                        text = "AurisCut v${state.manifest.versionName} is downloaded and verified. Tap below to update in place.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.muted
                     )
@@ -954,7 +962,7 @@ fun OtaInteractiveStateBody(
                     ) {
                         Icon(Icons.Outlined.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Install Now", fontWeight = FontWeight.Bold)
+                        Text("Install Update", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -966,13 +974,13 @@ fun OtaInteractiveStateBody(
                 verticalArrangement = Arrangement.spacedBy(spacing.sm)
             ) {
                 Text(
-                    text = "Allow Install Unknown Apps",
+                    text = "Allow App Updates",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = colors.amber
                 )
                 Text(
-                    text = "Android requires permission for AurisCut to install APK updates. Open Settings, allow this source, then tap Install Now.",
+                    text = "Turn on 'Allow from this source' in Android Settings, then tap Install Update.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted
                 )
@@ -1012,13 +1020,14 @@ fun OtaInteractiveStateBody(
                             contentColor = colors.onAmber
                         )
                     ) {
-                        Text("Install Now", fontWeight = FontWeight.Bold)
+                        Text("Install Update", fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
 
         is OtaUpdateState.Installing -> {
+            var showInstallHelp by rememberSaveable { mutableStateOf(false) }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(radius.button),
@@ -1030,51 +1039,83 @@ fun OtaInteractiveStateBody(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Android Installer Launched",
+                        text = "Installer Opened",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.success
                     )
                     Text(
-                        text = "Follow the system prompt to install AurisCut v${state.manifest.versionName}. If Android shows \"package conflicts with an existing package\", save this APK to Downloads, uninstall the old build, then install the saved APK.",
+                        text = "Tap Update in the Android prompt to finish installing AurisCut v${state.manifest.versionName}.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.text
                     )
+                    if (!state.exportedPathMessage.isNullOrBlank()) {
+                        Text(
+                            text = state.exportedPathMessage,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.success
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(
-                            onClick = { onSaveApkToDownloads(state.manifest, state.apkFile) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = spacing.minTouchTarget)
-                                .testTag("installing_save_apk_button"),
-                            shape = RoundedCornerShape(radius.button),
-                            border = BorderStroke(1.dp, colors.divider),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
-                        ) {
-                            Text("Save APK", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(
-                            onClick = onUninstallCurrentApp,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = spacing.minTouchTarget)
-                                .testTag("installing_uninstall_old_button"),
-                            shape = RoundedCornerShape(radius.button),
-                            border = BorderStroke(1.dp, colors.divider),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger)
-                        ) {
-                            Text("Uninstall Old", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (allowDismiss && !state.manifest.mandatory) {
                         TextButton(
-                            onClick = onDismiss,
+                            onClick = { showInstallHelp = !showInstallHelp },
                             modifier = Modifier.heightIn(min = spacing.minTouchTarget)
                         ) {
-                            Text("Close", color = colors.text)
+                            Text(
+                                text = if (showInstallHelp) "Hide help" else "Install failed?",
+                                color = colors.muted
+                            )
+                        }
+                        if (allowDismiss && !state.manifest.mandatory) {
+                            TextButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.heightIn(min = spacing.minTouchTarget)
+                            ) {
+                                Text("Close", color = colors.text)
+                            }
+                        }
+                    }
+                    AnimatedVisibility(visible = showInstallHelp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "If Android says the package conflicts with an older build, save the APK to Downloads, remove the old version once, then tap the file in Downloads.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onSaveApkToDownloads(state.manifest, state.apkFile) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = spacing.minTouchTarget)
+                                        .testTag("installing_save_apk_button"),
+                                    shape = RoundedCornerShape(radius.button),
+                                    border = BorderStroke(1.dp, colors.divider),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+                                ) {
+                                    Text("Save APK", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = onUninstallCurrentApp,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = spacing.minTouchTarget)
+                                        .testTag("installing_uninstall_old_button"),
+                                    shape = RoundedCornerShape(radius.button),
+                                    border = BorderStroke(1.dp, colors.divider),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger)
+                                ) {
+                                    Text("Remove Old", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
                 }

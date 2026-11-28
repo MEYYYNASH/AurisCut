@@ -145,7 +145,8 @@ sealed interface OtaUpdateState {
 
     data class Installing(
         val manifest: ReleaseManifest,
-        val apkFile: File
+        val apkFile: File,
+        val exportedPathMessage: String? = null
     ) : OtaUpdateState
 
     data class Offline(
@@ -936,11 +937,16 @@ class UpdateManager(
             }
 
             val current = _state.value
-            if (current is OtaUpdateState.ReadyToInstall) {
-                _state.value = current.copy(
-                    exportedPathMessage = savedLabel
-                        ?: "Could not save automatically. Open the GitHub release page to download $fileName."
-                )
+            val msg = savedLabel
+                ?: "Could not save automatically. Open the GitHub release page to download $fileName."
+            when (current) {
+                is OtaUpdateState.ReadyToInstall -> {
+                    _state.value = current.copy(exportedPathMessage = msg)
+                }
+                is OtaUpdateState.Installing -> {
+                    _state.value = current.copy(exportedPathMessage = msg)
+                }
+                else -> Unit
             }
         }
     }
