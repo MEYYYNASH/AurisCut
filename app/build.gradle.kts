@@ -16,11 +16,11 @@ android {
     applicationId = "com.aistudio.auriscut.vdxpqm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.0.3"
+    versionCode = 5
+    versionName = "1.1.9"
 
-    val releaseDate = System.getenv("RELEASE_DATE") ?: "2026-11-27"
-    val releaseTimestampMs = System.getenv("RELEASE_TIMESTAMP_MS")?.toLongOrNull() ?: 1795814400000L
+    val releaseDate = System.getenv("RELEASE_DATE") ?: "2026-11-28"
+    val releaseTimestampMs = System.getenv("RELEASE_TIMESTAMP_MS")?.toLongOrNull() ?: 1795856400000L
     buildConfigField("String", "RELEASE_DATE", "\"$releaseDate\"")
     buildConfigField("long", "RELEASE_TIMESTAMP_MS", "${releaseTimestampMs}L")
 
