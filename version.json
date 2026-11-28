@@ -2,15 +2,15 @@
   "versionName": "1.0.3",
   "versionCode": 4,
   "releaseDate": "2026-11-27",
-  "releaseTimestampMs": 1795826592135,
+  "releaseTimestampMs": 1795856232128,
   "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.0.3/AurisCut-v1.0.3.apk",
-  "sha256": "e8f3487572b7d6424f6dab94256626579ad8259df08e8cac5393bd41f19e2149",
+  "sha256": "d58b34f6365e6e82d0c556ee80a5d742583b60af7f3bdf5becde5e5d6dba13d5",
   "mandatory": false,
   "notes": [
+    "ci: improve release workflow and update OTA UI",
     "feat: update version and expand editor capabilities",
     "feat: add audio file import and timeline layout persistence",
-    "feat: implement splash screen and signing check",
-    "refactor: update UI labels and increment version"
+    "feat: implement splash screen and signing check"
   ],
   "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.0.3"
 }
