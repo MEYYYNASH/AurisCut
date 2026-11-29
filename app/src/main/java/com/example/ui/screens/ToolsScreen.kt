@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,25 +18,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Brush
-import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.ContentCut
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Style
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,17 +47,144 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.model.AurisCutCatalog
-import com.example.model.CatalogCategoryGroup
-import com.example.model.CatalogToolItem
 import com.example.model.EditorBottomSheetType
 import com.example.ui.theme.AurisTheme
+import com.example.ui.theme.KhmerKantumruyFontFamily
 import com.example.ui.theme.aurisClickable
+
+private data class CoreToolEntry(
+    val id: String,
+    val titleEn: String,
+    val titleKm: String,
+    val descEn: String,
+    val descKm: String,
+    val icon: ImageVector,
+    val aspectRatio: String,
+    val targetSheet: EditorBottomSheetType
+)
+
+private data class CoreToolGroup(
+    val groupEn: String,
+    val groupKm: String,
+    val items: List<CoreToolEntry>
+)
+
+private val CoreToolGroups = listOf(
+    CoreToolGroup(
+        groupEn = "Video",
+        groupKm = "វីដេអូ",
+        items = listOf(
+            CoreToolEntry(
+                id = "trim_split",
+                titleEn = "Cut & Trim",
+                titleKm = "កាត់ និងតម្រឹម",
+                descEn = "Split clips, trim edges, rotate, and reorder on the timeline",
+                descKm = "កាត់បំបែក បង្រួម បង្វិល និងរៀបចំឈុតវីដេអូ",
+                icon = Icons.Outlined.ContentCut,
+                aspectRatio = "16:9",
+                targetSheet = EditorBottomSheetType.EDIT
+            ),
+            CoreToolEntry(
+                id = "speed",
+                titleEn = "Speed & Slow-Mo",
+                titleKm = "ល្បឿន និង Slow-Mo",
+                descEn = "Adjust playback speed from 0.25x slow-motion to 4x timelapse",
+                descKm = "កែសម្រួលល្បឿនចាក់វីដេអូពី 0.25x ដល់ 4x",
+                icon = Icons.Outlined.Speed,
+                aspectRatio = "9:16",
+                targetSheet = EditorBottomSheetType.SPEED
+            ),
+            CoreToolEntry(
+                id = "canvas",
+                titleEn = "Canvas & Aspect",
+                titleKm = "ខ្នាត និងផ្ទៃក្រោយ",
+                descEn = "Format for 9:16 Reels, 16:9 YouTube, 1:1 Square, or Fit/Fill",
+                descKm = "ប្តូរខ្នាត 9:16, 16:9, 1:1 និងផ្ទៃក្រោយ",
+                icon = Icons.Outlined.AspectRatio,
+                aspectRatio = "9:16",
+                targetSheet = EditorBottomSheetType.CANVAS
+            )
+        )
+    ),
+    CoreToolGroup(
+        groupEn = "Audio",
+        groupKm = "សំឡេង",
+        items = listOf(
+            CoreToolEntry(
+                id = "music_mix",
+                titleEn = "Music & Mixing",
+                titleKm = "ភ្លេង និងលាយសំឡេង",
+                descEn = "Import songs, fade in/out, balance stereo, and adjust volume",
+                descKm = "បញ្ចូលភ្លេង កែសំឡេង និង Fade In/Out",
+                icon = Icons.Outlined.MusicNote,
+                aspectRatio = "9:16",
+                targetSheet = EditorBottomSheetType.AUDIO
+            ),
+            CoreToolEntry(
+                id = "voiceover",
+                titleEn = "Voiceover & SFX",
+                titleKm = "ថតសំឡេង និង SFX",
+                descEn = "Record microphone narration directly onto the audio track",
+                descKm = "ថតសំឡេងបញ្ចូលផ្ទាល់ និងបន្ថែមបែបផែនសំឡេង",
+                icon = Icons.Outlined.Mic,
+                aspectRatio = "9:16",
+                targetSheet = EditorBottomSheetType.AUDIO
+            )
+        )
+    ),
+    CoreToolGroup(
+        groupEn = "Text & Style",
+        groupKm = "អក្សរ និងស្ទីល",
+        items = listOf(
+            CoreToolEntry(
+                id = "text_titles",
+                titleEn = "Khmer & English Text",
+                titleKm = "អក្សរខ្មែរ និងអង់គ្លេស",
+                descEn = "Styled titles with Kantumruy Pro, Koulen, Battambang & Inter",
+                descKm = "បន្ថែមអក្សរស្អាតៗជាមួយពុម្ពអក្សរខ្មែរ និងអង់គ្លេស",
+                icon = Icons.Outlined.TextFields,
+                aspectRatio = "9:16",
+                targetSheet = EditorBottomSheetType.TEXT
+            ),
+            CoreToolEntry(
+                id = "captions",
+                titleEn = "Captions & SRT",
+                titleKm = "ចំណងជើងរង និង SRT",
+                descEn = "Create timed subtitles or import/export standard .SRT files",
+                descKm = "បង្កើតចំណងជើងរង ឬនាំចូល/នាំចេញឯកសារ .SRT",
+                icon = Icons.Outlined.ClosedCaption,
+                aspectRatio = "9:16",
+                targetSheet = EditorBottomSheetType.CAPTIONS
+            ),
+            CoreToolEntry(
+                id = "filters_color",
+                titleEn = "Filters & Color",
+                titleKm = "ពណ៌ និង Filter",
+                descEn = "Apply cinematic presets, contrast, saturation, and vignette",
+                descKm = "កែសម្រួលពន្លឺ ពណ៌ និង Filter សម្រាប់វីដេអូ",
+                icon = Icons.Outlined.ColorLens,
+                aspectRatio = "9:16",
+                targetSheet = EditorBottomSheetType.FILTERS
+            ),
+            CoreToolEntry(
+                id = "overlay_draw",
+                titleEn = "PIP Overlay & Draw",
+                titleKm = "ផ្ទាំងត្រួត និងគូរ",
+                descEn = "Layer picture-in-picture clips or sketch shapes on the video",
+                descKm = "បន្ថែមវីដេអូត្រួតលើគ្នា ឬគូររូបលើផ្ទៃវីដេអូ",
+                icon = Icons.Outlined.Layers,
+                aspectRatio = "9:16",
+                targetSheet = EditorBottomSheetType.OVERLAY
+            )
+        )
+    )
+)
 
 @Composable
 fun ToolsScreen(
@@ -77,25 +195,21 @@ fun ToolsScreen(
     val colors = AurisTheme.colors
     val spacing = AurisTheme.spacing
     val radius = AurisTheme.radius
-
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    val filteredGroups: List<CatalogCategoryGroup> = remember(searchQuery) {
+    val filteredGroups = remember(searchQuery, isKhmer) {
         val q = searchQuery.trim().lowercase()
         if (q.isEmpty()) {
-            AurisCutCatalog.referenceCategories
+            CoreToolGroups
         } else {
-            AurisCutCatalog.referenceCategories.mapNotNull { group ->
-                val catMatches = group.categoryName.lowercase().contains(q) ||
-                    group.summary.lowercase().contains(q)
-                val matchingTools = if (catMatches) {
-                    group.tools
-                } else {
-                    group.tools.filter {
-                        it.name.lowercase().contains(q) || it.description.lowercase().contains(q)
-                    }
+            CoreToolGroups.mapNotNull { group ->
+                val matches = group.items.filter { item ->
+                    item.titleEn.lowercase().contains(q) ||
+                        item.descEn.lowercase().contains(q) ||
+                        item.titleKm.contains(q) ||
+                        group.groupEn.lowercase().contains(q)
                 }
-                if (matchingTools.isNotEmpty()) group.copy(tools = matchingTools) else null
+                if (matches.isNotEmpty()) group.copy(items = matches) else null
             }
         }
     }
@@ -111,43 +225,27 @@ fun ToolsScreen(
             top = spacing.md,
             bottom = spacing.sectionGap
         ),
-        verticalArrangement = Arrangement.spacedBy(spacing.md)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = if (isKhmer) "ឧបករណ៍ • Tools" else "Studio Tools",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.text,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (isKhmer) {
-                            "ប្រព័ន្ធឧបករណ៍កាត់តវីដេអូ សំឡេង រូបភាព និង AI ទាំង ១៨ ប្រភេទ"
-                        } else {
-                            "All 18 editing suites ready to launch directly in the timeline"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.muted
-                    )
-                }
-                Surface(
-                    color = colors.amberSoft,
-                    shape = RoundedCornerShape(radius.chip)
-                ) {
-                    Text(
-                        text = "${AurisCutCatalog.referenceCategories.size} Suites",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.amber,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = if (isKhmer) "ឧបករណ៍កាត់ត" else "Tools",
+                    fontFamily = if (isKhmer) KhmerKantumruyFontFamily else null,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = colors.text,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = if (isKhmer) {
+                        "ជ្រើសរើសឧបករណ៍ដើម្បីបើកវីដេអូ និងចាប់ផ្តើមភ្លាមៗ"
+                    } else {
+                        "Pick a tool to choose your clip and jump straight in"
+                    },
+                    fontFamily = if (isKhmer) KhmerKantumruyFontFamily else null,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted
+                )
             }
         }
 
@@ -158,15 +256,15 @@ fun ToolsScreen(
                 singleLine = true,
                 placeholder = {
                     Text(
-                        text = "Search tools (e.g. Trim, Curves, Draw, Stabilize, Export)",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = if (isKhmer) "ស្វែងរកឧបករណ៍..." else "Search tools...",
+                        fontFamily = if (isKhmer) KhmerKantumruyFontFamily else null,
+                        color = colors.muted
                     )
                 },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Outlined.Search,
-                        contentDescription = "Search Tools",
+                        contentDescription = "Search",
                         tint = colors.muted
                     )
                 },
@@ -175,7 +273,7 @@ fun ToolsScreen(
                         IconButton(onClick = { searchQuery = "" }) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = "Clear Search",
+                                contentDescription = "Clear",
                                 tint = colors.muted
                             )
                         }
@@ -184,7 +282,7 @@ fun ToolsScreen(
                 shape = RoundedCornerShape(radius.button),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = colors.amber,
-                    unfocusedBorderColor = colors.divider,
+                    unfocusedBorderColor = Color.Transparent,
                     focusedContainerColor = colors.surface,
                     unfocusedContainerColor = colors.surface,
                     focusedTextColor = colors.text,
@@ -197,59 +295,85 @@ fun ToolsScreen(
             )
         }
 
-        items(filteredGroups, key = { it.categoryName }) { group ->
-            val catIcon = categoryIconFor(group.categoryName)
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = catIcon,
-                        contentDescription = null,
-                        tint = colors.amber,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = group.categoryName,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.text,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+        items(filteredGroups, key = { it.groupEn }) { group ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = group.summary,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = if (isKhmer) group.groupKm else group.groupEn.uppercase(),
+                    fontFamily = if (isKhmer) KhmerKantumruyFontFamily else null,
+                    style = MaterialTheme.typography.labelLarge,
                     color = colors.muted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    fontWeight = FontWeight.Bold
                 )
 
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(radius.card),
                     color = colors.surface,
-                    border = BorderStroke(1.dp, colors.divider)
+                    shape = RoundedCornerShape(radius.card)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        group.tools.forEachIndexed { index, tool ->
-                            CatalogToolListRow(
-                                tool = tool,
-                                icon = catIcon,
-                                onClick = {
-                                    when {
-                                        tool.opensMediaPicker -> onImportMediaClick()
-                                        tool.opensAudioPicker -> onLaunchTool("9:16", EditorBottomSheetType.AUDIO)
-                                        else -> onLaunchTool("9:16", tool.targetSheet)
+                        group.items.forEachIndexed { idx, item ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 68.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .aurisClickable {
+                                        onLaunchTool(item.aspectRatio, item.targetSheet)
                                     }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                                    .testTag("tool_row_${item.id}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(colors.surface2),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = item.icon,
+                                        contentDescription = null,
+                                        tint = colors.amber,
+                                        modifier = Modifier.size(22.dp)
+                                    )
                                 }
-                            )
-                            if (index < group.tools.lastIndex) {
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = if (isKhmer) item.titleKm else item.titleEn,
+                                        fontFamily = if (isKhmer) KhmerKantumruyFontFamily else null,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.text,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isKhmer) item.descKm else item.descEn,
+                                        fontFamily = if (isKhmer) KhmerKantumruyFontFamily else null,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = colors.muted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            if (idx < group.items.lastIndex) {
                                 HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = spacing.md),
-                                    thickness = 1.dp,
-                                    color = colors.divider
+                                    color = colors.divider.copy(alpha = 0.6f),
+                                    modifier = Modifier.padding(horizontal = 16.dp)
                                 )
                             }
                         }
@@ -261,27 +385,26 @@ fun ToolsScreen(
         if (filteredGroups.isEmpty()) {
             item {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(radius.card),
                     color = colors.surface,
-                    border = BorderStroke(1.dp, colors.divider)
+                    shape = RoundedCornerShape(radius.card),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(spacing.lg),
+                            .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "No matching studio tools",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.text,
-                            fontWeight = FontWeight.SemiBold
+                        Icon(
+                            imageVector = Icons.Outlined.Brush,
+                            contentDescription = null,
+                            tint = colors.muted,
+                            modifier = Modifier.size(28.dp)
                         )
                         Text(
-                            text = "Try searching for Trim, Speed, Mask, Color, Audio, Captions, Draw, or Export.",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = if (isKhmer) "រកមិនឃើញឧបករណ៍ \"$searchQuery\" ទេ" else "No tools match \"$searchQuery\"",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = colors.muted
                         )
                     }
@@ -289,93 +412,6 @@ fun ToolsScreen(
             }
         }
 
-        item {
-            Spacer(modifier = Modifier.height(spacing.xs))
-        }
+        item { Spacer(modifier = Modifier.height(8.dp)) }
     }
-}
-
-@Composable
-private fun CatalogToolListRow(
-    tool: CatalogToolItem,
-    icon: ImageVector,
-    onClick: () -> Unit
-) {
-    val colors = AurisTheme.colors
-    val spacing = AurisTheme.spacing
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .aurisClickable(onClick = onClick)
-            .padding(horizontal = spacing.md, vertical = 12.dp)
-            .testTag(tool.id),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.sm)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(colors.amberSoft),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = tool.name,
-                tint = colors.amber,
-                modifier = Modifier.size(spacing.iconSize)
-            )
-        }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = tool.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.text,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = tool.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.muted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = "Open ${tool.name}",
-            tint = colors.muted,
-            modifier = Modifier.size(spacing.iconSize)
-        )
-    }
-}
-
-private fun categoryIconFor(categoryName: String): ImageVector = when {
-    categoryName.contains("Timeline", true) -> Icons.Outlined.ContentCut
-    categoryName.contains("Speed", true) -> Icons.Outlined.Speed
-    categoryName.contains("Transform", true) -> Icons.Outlined.AspectRatio
-    categoryName.contains("Keyframe", true) -> Icons.Outlined.Animation
-    categoryName.contains("Mask", true) -> Icons.Outlined.Layers
-    categoryName.contains("Effect", true) -> Icons.Outlined.AutoFixHigh
-    categoryName.contains("Transition", true) -> Icons.Outlined.SwapHoriz
-    categoryName.contains("Color", true) -> Icons.Outlined.ColorLens
-    categoryName.contains("Audio", true) -> Icons.Outlined.MusicNote
-    categoryName.contains("Text", true) -> Icons.Outlined.TextFields
-    categoryName.contains("Caption", true) -> Icons.Outlined.ClosedCaption
-    categoryName.contains("Sticker", true) || categoryName.contains("Draw", true) -> Icons.Outlined.Brush
-    categoryName.contains("Photo", true) -> Icons.Outlined.Image
-    categoryName.contains("AI", true) -> Icons.Outlined.AutoAwesome
-    categoryName.contains("Tracking", true) -> Icons.Outlined.CenterFocusStrong
-    categoryName.contains("Export", true) -> Icons.Outlined.FileUpload
-    categoryName.contains("Preset", true) -> Icons.Outlined.Style
-    else -> Icons.Outlined.FolderOpen
 }

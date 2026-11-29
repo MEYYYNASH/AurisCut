@@ -149,11 +149,7 @@ fun ProfileAndSettingsScreen(
         // Heading
         item {
             Text(
-                text = if (preferences.isKhmerLocale) {
-                    "ការកំណត់ និងស្ទូឌីយោ • Settings & Studio Preferences"
-                } else {
-                    "Settings & Studio Preferences"
-                },
+                text = if (preferences.isKhmerLocale) "ការកំណត់" else "Settings",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = colors.text

@@ -1,12 +1,18 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,44 +32,43 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.BluetoothAudio
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.FilterVintage
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.material.icons.outlined.Speaker
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.BluetoothAudio
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Headphones
-import androidx.compose.material.icons.outlined.Speaker
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.VolumeOff
@@ -71,6 +76,8 @@ import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,6 +86,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -134,7 +142,7 @@ import com.example.ui.theme.aurisPressScale
 import com.example.viewmodel.AurisCutViewModel
 import com.example.viewmodel.EditorWorkspaceState
 import com.example.viewmodel.ExportCapabilityState
-import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -153,10 +161,16 @@ fun EditorWorkspaceScreen(
     onRequestVoicePermissionAndRecord: () -> Unit
 ) {
     val colors = AurisTheme.colors
-    val radius = AurisTheme.radius
-    val spacing = AurisTheme.spacing
     val audioSessionState by viewModel.audioSessionState.collectAsStateWithLifecycle()
     var showAudioRouteDialog by remember { mutableStateOf(false) }
+
+    // Auto-dismiss floating status pill after 2.2s so layout never jumps
+    LaunchedEffect(state.statusBannerMessage) {
+        if (!state.statusBannerMessage.isNullOrBlank()) {
+            delay(2200L)
+            viewModel.setBannerMessage(null)
+        }
+    }
 
     // Real multi-track audio playback routed through dedicated AudioSessionService
     StudioMultiTrackAudioEffect(
@@ -166,160 +180,135 @@ fun EditorWorkspaceScreen(
         onRequestPause = { viewModel.pausePlayback() }
     )
 
+    val activeVideoClip = if (state.isTrackVisible(TrackType.VIDEO)) {
+        val visibleVideos = state.clips.filter { it.trackType == TrackType.VIDEO && !it.isHidden }
+        visibleVideos.firstOrNull { state.currentPlayheadMs in it.startTimeMs until it.endTimeMs }
+            ?: visibleVideos.firstOrNull { state.currentPlayheadMs == it.endTimeMs }
+            ?: visibleVideos.firstOrNull()
+    } else {
+        null
+    }
+    val isPreviewSoundMuted = state.isTrackMuted(TrackType.VIDEO) ||
+        activeVideoClip?.isMuted == true ||
+        (activeVideoClip?.volume ?: 1f) <= 0.01f
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
             .testTag("editor_workspace_screen")
     ) {
-        // 1. TOP BAR: Back button, Project title, Undo, Redo, Export
-        EditorTopBar(
+        // 1. MINIMAL TOP BAR: Back circle | Title | Ratio | More (...) | Export Pill
+        EditorMinimalTopBar(
             projectTitle = state.projectTitle,
-            canUndo = state.canUndo,
-            canRedo = state.canRedo,
+            aspectRatio = state.canvasConfig.aspectRatio,
+            isKhmer = isKhmer,
+            showSafeAreaGuides = state.canvasConfig.showSafeAreaGuides,
+            showBeforeAfter = state.showBeforeAfterComparison,
+            snapEnabled = state.snapToClipAndMarker,
+            activeAudioRouteName = audioSessionState.activeRoute.routeType.defaultLabel,
             onBack = { viewModel.closeEditorAndAutosave() },
-            onUndo = { viewModel.undo() },
-            onRedo = { viewModel.redo() },
-            onOpenExport = { viewModel.openBottomSheet(EditorBottomSheetType.EXPORT) }
-        )
-
-        // Status Feedback Banner
-        AnimatedVisibility(visible = !state.statusBannerMessage.isNullOrBlank()) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.sm, vertical = 4.dp),
-                color = colors.surface,
-                shape = RoundedCornerShape(radius.chip),
-                border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.45f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.sm, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = state.statusBannerMessage.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.text,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Dismiss",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.amber,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .aurisClickable { viewModel.setBannerMessage(null) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        }
-
-        // 2. VIDEO PREVIEW VIEWPORT
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(if (state.isFullscreenPreview) 1f else 0.42f)
-                .background(colors.bg)
-        ) {
-            VideoPreviewCanvas(
-                state = state,
-                audioSessionService = viewModel.audioSessionService,
-                audioSessionState = audioSessionState,
-                onAddDrawingStroke = { points -> viewModel.addDrawingStroke(points) },
-                onDisableDrawingMode = { viewModel.setDrawingMode(false) },
-                onToggleVideoMute = { viewModel.togglePreviewAudioMute() },
-                onOpenAudioRoutePicker = { showAudioRouteDialog = true },
-                onFixMutedSystemVolume = { viewModel.ensureAudibleSystemMediaVolume() },
-                onTogglePlay = { viewModel.togglePlayback() },
-                onPlaybackError = { err -> viewModel.setBannerMessage(err) },
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        // Playback Transport Controls Bar
-        PlaybackTransportBar(
-            state = state,
-            onTogglePlay = { viewModel.togglePlayback() },
-            onStepBackward = { viewModel.stepFrame(forward = false) },
-            onStepForward = { viewModel.stepFrame(forward = true) },
+            onRatioClick = { viewModel.openBottomSheet(EditorBottomSheetType.CANVAS) },
+            onOpenAudioRoute = { showAudioRouteDialog = true },
             onToggleSafeArea = {
                 viewModel.updateCanvasConfig { it.copy(showSafeAreaGuides = !it.showSafeAreaGuides) }
             },
             onToggleBeforeAfter = {
                 viewModel.setBeforeAfterComparison(!state.showBeforeAfterComparison)
             },
-            onToggleFullscreen = { viewModel.toggleFullscreenPreview() }
+            onToggleSnap = { viewModel.toggleSnapToGrid() },
+            onStepBackward = { viewModel.stepFrame(forward = false) },
+            onStepForward = { viewModel.stepFrame(forward = true) },
+            onOpenExport = { viewModel.openBottomSheet(EditorBottomSheetType.EXPORT) }
+        )
+
+        // 2. CLEAN LARGE VIDEO PREVIEW (~50% height) WITH FLOATING FROSTED TOAST PILL
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(if (state.isFullscreenPreview) 1f else 0.49f)
+                .background(colors.bg)
+        ) {
+            VideoPreviewCanvas(
+                state = state,
+                activeVideoClip = activeVideoClip,
+                audioSessionService = viewModel.audioSessionService,
+                audioSessionState = audioSessionState,
+                isKhmer = isKhmer,
+                onAddDrawingStroke = { points -> viewModel.addDrawingStroke(points) },
+                onDisableDrawingMode = { viewModel.setDrawingMode(false) },
+                onFixMutedSystemVolume = { viewModel.ensureAudibleSystemMediaVolume() },
+                onTogglePlay = { viewModel.togglePlayback() },
+                onDismissStatus = { viewModel.setBannerMessage(null) },
+                onPlaybackError = { err -> viewModel.setBannerMessage(err) },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // 3. SINGLE SLEEK TRANSPORT PILL DOCK (Fullscreen + Mute | Play/Pause | Undo + Redo)
+        CompactTransportPillDock(
+            isPlaying = state.isPlaying,
+            isFullscreen = state.isFullscreenPreview,
+            isMuted = isPreviewSoundMuted,
+            canUndo = state.canUndo,
+            canRedo = state.canRedo,
+            onToggleFullscreen = { viewModel.toggleFullscreenPreview() },
+            onToggleMute = { viewModel.togglePreviewAudioMute() },
+            onTogglePlay = { viewModel.togglePlayback() },
+            onUndo = { viewModel.undo() },
+            onRedo = { viewModel.redo() }
         )
 
         if (!state.isFullscreenPreview) {
-            // 3. INTERACTIVE MULTI-TRACK TIMELINE WORKSPACE
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // 4. CLEAN BORDERLESS TIMELINE (~36% height)
             TimelineTrackSystem(
                 state = state,
+                isKhmer = isKhmer,
                 onSeek = { viewModel.seekPlayhead(it) },
                 onSelectClip = { viewModel.selectClip(it) },
                 onZoomChange = { viewModel.setTimelineZoom(it) },
                 onToggleSnap = { viewModel.toggleSnapToGrid() },
                 onAddMediaClick = { onRequestAddMedia(false) },
+                onAddAudioClick = { viewModel.openBottomSheet(EditorBottomSheetType.AUDIO) },
                 onSelectTrackViewMode = { viewModel.setTrackViewMode(it) },
-                onTrackHeaderClick = { viewModel.onTrackHeaderClicked(it) },
-                onToggleTrackVisibility = { viewModel.toggleTrackVisibility(it) },
-                onToggleTrackMute = { viewModel.toggleTrackMute(it) },
-                onToggleTrackLock = { viewModel.toggleTrackLock(it) },
-                onToggleTrackCollapse = { viewModel.toggleTrackCollapse(it) },
-                onTrackHeightChange = { track, heightDp, persist ->
-                    viewModel.setTrackHeightDp(track, heightDp, persist)
-                },
-                onResetTrackHeight = { viewModel.resetTrackHeight(it) },
-                onSidebarWidthChange = { widthDp, persist ->
-                    viewModel.setSidebarWidthDp(widthDp, persist)
-                },
-                onReorderTrackLines = { from, to, persist ->
-                    viewModel.reorderTrackLines(from, to, persist)
-                },
-                onMoveTrackByOffset = { track, delta ->
-                    viewModel.moveTrackByOffset(track, delta)
-                },
                 onMoveClipPosition = { clipId, rawStartMs, commitHistory ->
                     viewModel.moveClipPosition(clipId, rawStartMs, commitHistory)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.40f)
+                    .weight(0.36f)
             )
 
-            // 4. CONTEXTUAL CLIP ACTION BAR + PRIMARY TOOLBAR
-            ContextualClipQuickBar(
+            // 5. ONE SINGLE CONTEXT-AWARE BOTTOM BAR (Tools <-> Selected Clip Actions)
+            ContextAwareEditorBottomBar(
                 selectedClip = state.selectedClip,
+                activeSheet = state.activeBottomSheet,
+                isKhmer = isKhmer,
+                onDeselectClip = { viewModel.selectClip(null) },
+                onSelectToolSheet = { sheet -> viewModel.openBottomSheet(sheet) },
                 onSplit = { viewModel.splitSelectedClipAtPlayhead() },
                 onSpeed = { viewModel.openBottomSheet(EditorBottomSheetType.SPEED) },
                 onCrop = { viewModel.openBottomSheet(EditorBottomSheetType.EDIT) },
+                onVolumeOrStyle = {
+                    val clip = state.selectedClip
+                    if (clip?.trackType == TrackType.TEXT) {
+                        viewModel.openBottomSheet(EditorBottomSheetType.TEXT)
+                    } else if (clip?.trackType == TrackType.SUBTITLE) {
+                        viewModel.openBottomSheet(EditorBottomSheetType.CAPTIONS)
+                    } else {
+                        viewModel.openBottomSheet(EditorBottomSheetType.AUDIO)
+                    }
+                },
                 onKeyframe = { viewModel.openBottomSheet(EditorBottomSheetType.ANIMATION) },
-                onVolume = { viewModel.openBottomSheet(EditorBottomSheetType.AUDIO) },
                 onReplace = onRequestReplaceMedia,
-                onDelete = { viewModel.deleteSelectedClip(ripple = true) },
-                onQuickAddMedia = { onRequestAddMedia(false) },
-                onQuickAddAudio = onRequestImportAudio,
-                onQuickAddText = { viewModel.openBottomSheet(EditorBottomSheetType.TEXT) },
-                onQuickAddSubtitles = { viewModel.openBottomSheet(EditorBottomSheetType.CAPTIONS) }
-            )
-
-            PrimaryEditorToolbar(
-                activeSheet = state.activeBottomSheet,
-                isKhmer = isKhmer,
-                onSelectToolSheet = { sheet -> viewModel.openBottomSheet(sheet) }
+                onDelete = { viewModel.deleteSelectedClip(ripple = true) }
             )
         }
     }
 
-    // 5. BOTTOM SHEET SYSTEM FOR ALL EDITING TOOLS
+    // 6. BOTTOM SHEET SYSTEM FOR ALL EDITING TOOLS
     if (state.activeBottomSheet != EditorBottomSheetType.NONE) {
         EditorToolBottomSheetHost(
             state = state,
@@ -350,130 +339,252 @@ fun EditorWorkspaceScreen(
 }
 
 @Composable
-private fun EditorTopBar(
+private fun EditorMinimalTopBar(
     projectTitle: String,
-    canUndo: Boolean,
-    canRedo: Boolean,
+    aspectRatio: String,
+    isKhmer: Boolean,
+    showSafeAreaGuides: Boolean,
+    showBeforeAfter: Boolean,
+    snapEnabled: Boolean,
+    activeAudioRouteName: String,
     onBack: () -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
+    onRatioClick: () -> Unit,
+    onOpenAudioRoute: () -> Unit,
+    onToggleSafeArea: () -> Unit,
+    onToggleBeforeAfter: () -> Unit,
+    onToggleSnap: () -> Unit,
+    onStepBackward: () -> Unit,
+    onStepForward: () -> Unit,
     onOpenExport: () -> Unit
 ) {
     val colors = AurisTheme.colors
-    val radius = AurisTheme.radius
-    val spacing = AurisTheme.spacing
+    var menuExpanded by remember { mutableStateOf(false) }
 
-    Surface(
-        color = colors.surface,
-        modifier = Modifier.fillMaxWidth()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.bg)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column {
-            Row(
+        // Left: Circular matte back button + Inline Title | Ratio
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .aurisClickable(onClick = onBack)
+                    .testTag("editor_back_button"),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                Surface(
+                    color = colors.surface,
+                    shape = CircleShape,
+                    modifier = Modifier.size(38.dp)
                 ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .size(spacing.minTouchTarget)
-                            .testTag("editor_back_button")
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Back to Home",
+                            contentDescription = if (isKhmer) "ត្រឡប់ក្រោយ" else "Back",
                             tint = colors.text,
-                            modifier = Modifier.size(spacing.iconSize)
-                        )
-                    }
-                    Column(modifier = Modifier.padding(end = 8.dp)) {
-                        Text(
-                            text = projectTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.text,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Autosaved • Studio Timeline",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.success,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    IconButton(
-                        onClick = onUndo,
-                        enabled = canUndo,
-                        modifier = Modifier
-                            .size(spacing.minTouchTarget)
-                            .testTag("editor_undo_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Undo,
-                            contentDescription = "Undo",
-                            tint = if (canUndo) colors.text else colors.muted.copy(alpha = 0.4f),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onRedo,
-                        enabled = canRedo,
-                        modifier = Modifier
-                            .size(spacing.minTouchTarget)
-                            .testTag("editor_redo_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Redo,
-                            contentDescription = "Redo",
-                            tint = if (canRedo) colors.text else colors.muted.copy(alpha = 0.4f),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    val exportInteraction = remember { MutableInteractionSource() }
-                    Button(
-                        onClick = onOpenExport,
-                        interactionSource = exportInteraction,
-                        shape = RoundedCornerShape(radius.button),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.amber,
-                            contentColor = colors.onAmber
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .heightIn(min = 40.dp)
-                            .padding(end = 4.dp)
-                            .aurisPressScale(exportInteraction)
-                            .testTag("editor_export_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.FileUpload,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Export",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
             }
-            HorizontalDivider(color = colors.divider)
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            ) {
+                Text(
+                    text = projectTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.text,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    text = "  |  ",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.muted.copy(alpha = 0.5f)
+                )
+                Text(
+                    text = aspectRatio,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.muted,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .aurisClickable(onClick = onRatioClick)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .testTag("editor_ratio_chip")
+                )
+            }
+        }
+
+        // Right: Circular matte '...' menu + Warm Amber Export Pill
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .aurisClickable { menuExpanded = true }
+                        .testTag("editor_more_menu_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        color = colors.surface,
+                        shape = CircleShape,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.MoreHoriz,
+                                contentDescription = if (isKhmer) "ជម្រើសបន្ថែម" else "Studio options",
+                                tint = colors.text,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = colors.surface
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (isKhmer) "ច្រកសំឡេង ($activeAudioRouteName)" else "Audio Output ($activeAudioRouteName)",
+                                color = colors.text
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Speaker, null, tint = colors.amber) },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenAudioRoute()
+                        },
+                        modifier = Modifier.testTag("preview_audio_route_badge")
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (isKhmer) "ខ្សែជំនួយស៊ុម" else "Safe Area Guides",
+                                color = if (showSafeAreaGuides) colors.amber else colors.text
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.GridOn,
+                                null,
+                                tint = if (showSafeAreaGuides) colors.amber else colors.muted
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleSafeArea()
+                        },
+                        modifier = Modifier.testTag("toggle_safe_area_button")
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (isKhmer) "ប្រៀបធៀបពណ៌ដើម" else "Before / After Filter",
+                                color = if (showBeforeAfter) colors.amber else colors.text
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.Compare,
+                                null,
+                                tint = if (showBeforeAfter) colors.amber else colors.muted
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleBeforeAfter()
+                        },
+                        modifier = Modifier.testTag("toggle_before_after_button")
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (isKhmer) "ភ្ជាប់ស្វ័យប្រវត្តិ (Snap)" else "Snap to Clips",
+                                color = if (snapEnabled) colors.amber else colors.text
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.Straighten,
+                                null,
+                                tint = if (snapEnabled) colors.amber else colors.muted
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleSnap()
+                        },
+                        modifier = Modifier.testTag("timeline_snap_toggle")
+                    )
+                    HorizontalDivider(color = colors.divider)
+                    DropdownMenuItem(
+                        text = { Text(if (isKhmer) "ថយ ១ ស៊ុម" else "Previous Frame", color = colors.text) },
+                        leadingIcon = { Icon(Icons.Outlined.SkipPrevious, null, tint = colors.muted) },
+                        onClick = {
+                            menuExpanded = false
+                            onStepBackward()
+                        },
+                        modifier = Modifier.testTag("editor_step_back_button")
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (isKhmer) "ទៅមុខ ១ ស៊ុម" else "Next Frame", color = colors.text) },
+                        leadingIcon = { Icon(Icons.Outlined.SkipNext, null, tint = colors.muted) },
+                        onClick = {
+                            menuExpanded = false
+                            onStepForward()
+                        },
+                        modifier = Modifier.testTag("editor_step_forward_button")
+                    )
+                }
+            }
+
+            val exportInteraction = remember { MutableInteractionSource() }
+            Button(
+                onClick = onOpenExport,
+                interactionSource = exportInteraction,
+                shape = RoundedCornerShape(999.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.amber,
+                    contentColor = colors.onAmber
+                ),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .height(38.dp)
+                    .aurisPressScale(exportInteraction)
+                    .testTag("editor_export_button")
+            ) {
+                Text(
+                    text = if (isKhmer) "នាំចេញ" else "Export",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
@@ -481,28 +592,20 @@ private fun EditorTopBar(
 @Composable
 private fun VideoPreviewCanvas(
     state: EditorWorkspaceState,
+    activeVideoClip: TimelineClip?,
     audioSessionService: AudioSessionService,
     audioSessionState: AudioSessionState,
-    onAddDrawingStroke: (List<CanvasPoint>) -> Unit = {},
-    onDisableDrawingMode: () -> Unit = {},
-    onToggleVideoMute: () -> Unit = {},
-    onOpenAudioRoutePicker: () -> Unit = {},
-    onFixMutedSystemVolume: () -> Unit = {},
-    onTogglePlay: () -> Unit = {},
-    onPlaybackError: (String) -> Unit = {},
+    isKhmer: Boolean,
+    onAddDrawingStroke: (List<CanvasPoint>) -> Unit,
+    onDisableDrawingMode: () -> Unit,
+    onFixMutedSystemVolume: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onDismissStatus: () -> Unit,
+    onPlaybackError: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = AurisTheme.colors
     val context = LocalContext.current
-
-    val activeVideoClip = if (state.isTrackVisible(TrackType.VIDEO)) {
-        val visibleVideos = state.clips.filter { it.trackType == TrackType.VIDEO && !it.isHidden }
-        visibleVideos.firstOrNull { state.currentPlayheadMs in it.startTimeMs until it.endTimeMs }
-            ?: visibleVideos.firstOrNull { state.currentPlayheadMs == it.endTimeMs }
-            ?: visibleVideos.firstOrNull()
-    } else {
-        null
-    }
 
     val activeTextClips = state.clips.filter {
         ((it.trackType == TrackType.TEXT && state.isTrackVisible(TrackType.TEXT)) ||
@@ -541,23 +644,18 @@ private fun VideoPreviewCanvas(
         else -> 9f / 16f
     }
 
-    val colorFilter = if (state.showBeforeAfterComparison) {
-        null
-    } else {
-        buildLiveColorFilter(state)
-    }
-
+    val colorFilter = if (state.showBeforeAfterComparison) null else buildLiveColorFilter(state)
     val livePoints = remember { mutableStateListOf<CanvasPoint>() }
 
     Box(
-        modifier = modifier.padding(10.dp),
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         val solidColor = parseHexColorSafe(state.canvasConfig.backgroundColorHex, colors.bg)
         val viewportModifier = Modifier
             .fillMaxHeight()
             .aspectRatio(aspectFloat, matchHeightConstraintsFirst = true)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(
                 when (state.canvasConfig.backgroundType) {
                     "Gradient" -> Brush.linearGradient(
@@ -568,9 +666,9 @@ private fun VideoPreviewCanvas(
                 }
             )
             .border(
-                width = if (state.isDrawingMode) 2.dp else 1.dp,
+                width = if (state.isDrawingMode) 2.dp else 0.5.dp,
                 color = if (state.isDrawingMode) colors.amber else colors.divider,
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(20.dp)
             )
             .let { base ->
                 if (state.isDrawingMode) {
@@ -605,9 +703,7 @@ private fun VideoPreviewCanvas(
                                 }
                                 livePoints.clear()
                             },
-                            onDragCancel = {
-                                livePoints.clear()
-                            }
+                            onDragCancel = { livePoints.clear() }
                         )
                     }
                 } else {
@@ -685,44 +781,30 @@ private fun VideoPreviewCanvas(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Surface(
-                        color = colors.amberSoft,
+                        color = colors.surface2,
                         shape = CircleShape,
                         modifier = Modifier.size(52.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Outlined.VideoLibrary,
-                                contentDescription = "Empty Video Viewport",
-                                tint = colors.amber,
-                                modifier = Modifier.size(26.dp)
+                                contentDescription = "Empty viewport",
+                                tint = colors.muted,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = if (!state.isTrackVisible(TrackType.VIDEO)) {
-                            "Video Track Hidden"
-                        } else {
-                            "No Media on Video Track"
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.text,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = if (!state.isTrackVisible(TrackType.VIDEO)) {
-                            "Unhide VIDEO track in sidebar to preview"
-                        } else {
-                            "Tap + in timeline to import video or photos"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
+                        text = if (isKhmer) "ចុច + ខាងក្រោមដើម្បីបន្ថែមវីដេអូ" else "Tap + below to add media",
+                        style = MaterialTheme.typography.labelMedium,
                         color = colors.muted,
                         textAlign = TextAlign.Center
                     )
                 }
             }
 
+            // Picture-in-Picture Overlay Clip
             if (activeOverlayClip != null) {
                 val overlayShape = if (activeOverlayClip.maskShape == "Circle" || activeOverlayClip.maskShape == "Oval") {
                     CircleShape
@@ -792,6 +874,7 @@ private fun VideoPreviewCanvas(
                 }
             }
 
+            // Vignette & Effect overlays
             if (activeEffectClips.isNotEmpty() || state.colorAdjust.vignette > 0.05f || state.colorAdjust.grain > 0.05f) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     if (state.colorAdjust.vignette > 0.05f) {
@@ -821,12 +904,10 @@ private fun VideoPreviewCanvas(
                 }
             }
 
-            // Freehand Drawing Strokes & Geometric Shapes Overlay
+            // Freehand Drawing Strokes Overlay
             if (state.drawingStrokes.isNotEmpty() || livePoints.size >= 2) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    state.drawingStrokes.forEach { stroke ->
-                        drawCanvasStroke(stroke)
-                    }
+                    state.drawingStrokes.forEach { stroke -> drawCanvasStroke(stroke) }
                     if (livePoints.size >= 2) {
                         drawCanvasStroke(
                             DrawingStroke(
@@ -841,10 +922,11 @@ private fun VideoPreviewCanvas(
                 }
             }
 
+            // Active Text & Subtitles Overlay
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 12.dp, vertical = 18.dp),
+                    .padding(horizontal = 12.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -889,6 +971,7 @@ private fun VideoPreviewCanvas(
                 }
             }
 
+            // Safe Area Guides
             if (state.canvasConfig.showSafeAreaGuides) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val thirdW = size.width / 3f
@@ -908,139 +991,448 @@ private fun VideoPreviewCanvas(
             }
         }
 
-        // Top-Left HUD Badge
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        // Minimal contextual pills only when needed:
+        if (state.showBeforeAfterComparison) {
             Surface(
-                color = colors.surface.copy(alpha = 0.9f),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, colors.divider)
+                color = Color(0xCC18181C),
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
             ) {
                 Text(
-                    text = "${state.canvasConfig.aspectRatio} • ${state.canvasConfig.scaleMode}",
+                    text = if (isKhmer) "ពណ៌ដើម" else "ORIGINAL",
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.text,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    fontWeight = FontWeight.Bold,
+                    color = colors.amber,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
-            val videoTrackMuted = state.isTrackMuted(TrackType.VIDEO)
-            val activeClipMuted = activeVideoClip?.isMuted == true || (activeVideoClip?.volume ?: 1f) <= 0.01f
-            val soundMuted = videoTrackMuted || activeClipMuted
+        }
+
+        if (audioSessionState.isSystemMediaMuted) {
             Surface(
-                color = if (soundMuted) colors.danger.copy(alpha = 0.22f) else colors.surface.copy(alpha = 0.9f),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(
-                    1.dp,
-                    if (soundMuted) colors.danger.copy(alpha = 0.6f) else colors.divider
-                ),
+                color = colors.amber,
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .aurisClickable(onClick = onToggleVideoMute)
-                    .testTag("preview_audio_mute_badge")
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .aurisClickable(onClick = onFixMutedSystemVolume)
+                    .testTag("preview_muted_phone_pill")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
-                        imageVector = if (soundMuted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
-                        contentDescription = if (soundMuted) "Sound Muted" else "Sound On",
-                        tint = if (soundMuted) colors.danger else colors.success,
+                        imageVector = Icons.Outlined.VolumeOff,
+                        contentDescription = null,
+                        tint = colors.onAmber,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = if (soundMuted) "Muted" else "Sound On",
+                        text = if (isKhmer) "សំឡេងទូរសព្ទ 0%" else "Phone Vol 0%",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (soundMuted) colors.danger else colors.text
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onAmber
                     )
                 }
             }
-            val routeIcon = when (audioSessionState.activeRoute.routeType) {
-                AudioOutputRouteType.BLUETOOTH -> Icons.Outlined.BluetoothAudio
-                AudioOutputRouteType.WIRED_HEADSET -> Icons.Outlined.Headphones
-                AudioOutputRouteType.USB_AUDIO -> Icons.Outlined.Usb
-                else -> Icons.Outlined.Speaker
-            }
-            val sysMuted = audioSessionState.isSystemMediaMuted
+        } else if (state.isDrawingMode) {
             Surface(
-                color = if (sysMuted) colors.amberSoft else colors.surface.copy(alpha = 0.9f),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(
-                    1.dp,
-                    if (sysMuted) colors.amber else colors.divider
-                ),
+                color = colors.amber,
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .aurisClickable(
-                        onClick = if (sysMuted) onFixMutedSystemVolume else onOpenAudioRoutePicker
-                    )
-                    .testTag("preview_audio_route_badge")
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .aurisClickable(onClick = onDisableDrawingMode)
+                    .testTag("preview_draw_done_button")
+            ) {
+                Text(
+                    text = if (isKhmer) "រួចរាល់" else "${state.activeDrawTool} · Done",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onAmber,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        // Bottom-Left Floating Frosted Auto-Dismissing Status Pill (Photo #2 signature!)
+        AnimatedVisibility(
+            visible = !state.statusBannerMessage.isNullOrBlank(),
+            enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 2 },
+            exit = fadeOut(tween(220)) + slideOutVertically(tween(180)) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 6.dp, bottom = 6.dp)
+        ) {
+            Surface(
+                color = Color(0xC81C1C22),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(0.5.dp, Color(0x33FFFFFF)),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .aurisClickable(onClick = onDismissStatus)
+                    .testTag("editor_floating_status_pill")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = routeIcon,
-                        contentDescription = "Audio output route",
-                        tint = if (sysMuted) colors.amber else colors.text,
+                        imageVector = Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = Color.White,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = if (sysMuted) {
-                            "Phone Vol 0%"
-                        } else {
-                            audioSessionState.activeRoute.routeType.defaultLabel
-                        },
+                        text = state.statusBannerMessage.orEmpty(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (sysMuted) colors.amber else colors.text,
+                        color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            if (state.activeFilterPreset != "None") {
-                Surface(
-                    color = colors.surface.copy(alpha = 0.9f),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.45f))
+        }
+    }
+}
+
+/**
+ * Single rounded pill transport dock matching Reference Photo #2:
+ * Left: Fullscreen + Sound Mute | Center: Play/Pause | Right: Undo + Redo
+ */
+@Composable
+private fun CompactTransportPillDock(
+    isPlaying: Boolean,
+    isFullscreen: Boolean,
+    isMuted: Boolean,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onToggleFullscreen: () -> Unit,
+    onToggleMute: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit
+) {
+    val colors = AurisTheme.colors
+
+    Surface(
+        color = colors.surface,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag("editor_transport_dock")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            // Left: Fullscreen + Mute
+            Row(
+                modifier = Modifier.align(Alignment.CenterStart),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onToggleFullscreen,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("toggle_fullscreen_button")
                 ) {
-                    Text(
-                        text = if (state.showBeforeAfterComparison) "BEFORE" else "LUT: ${state.activeFilterPreset}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.amber,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    Icon(
+                        imageVector = if (isFullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                        contentDescription = "Toggle fullscreen preview",
+                        tint = colors.muted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onToggleMute,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("preview_audio_mute_badge")
+                ) {
+                    Icon(
+                        imageVector = if (isMuted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
+                        contentDescription = if (isMuted) "Unmute preview" else "Mute preview",
+                        tint = if (isMuted) colors.danger else colors.muted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Center: Play / Pause
+            IconButton(
+                onClick = onTogglePlay,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(48.dp)
+                    .testTag("editor_play_pause_button")
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    tint = colors.text,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+
+            // Right: Undo + Redo
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onUndo,
+                    enabled = canUndo,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("editor_undo_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Undo,
+                        contentDescription = "Undo",
+                        tint = if (canUndo) colors.text else colors.muted.copy(alpha = 0.35f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onRedo,
+                    enabled = canRedo,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("editor_redo_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Redo,
+                        contentDescription = "Redo",
+                        tint = if (canRedo) colors.text else colors.muted.copy(alpha = 0.35f),
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
+    }
+}
 
-        if (state.isDrawingMode) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .aurisClickable(onClick = onDisableDrawingMode)
-                    .testTag("preview_draw_done_button"),
-                color = colors.amber,
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text(
-                    text = "${state.activeDrawTool} • Done",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onAmber,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
+private data class EditorDockAction(
+    val id: String,
+    val labelEn: String,
+    val labelKm: String,
+    val icon: ImageVector,
+    val isSelected: Boolean = false,
+    val isDanger: Boolean = false,
+    val onClick: () -> Unit
+)
+
+/**
+ * ONE single clean context-aware bottom bar:
+ * - Unselected: 6 primary studio tools visible cleanly (`Edit · Audio · Text · Captions · Effects · Overlay` + scroll for Filters/Adjust/Canvas/Draw)
+ * - Selected Clip: `<` Back button + direct clip operations (`Split · Speed · Volume/Style · Crop · Keyframe · Replace · Delete`)
+ */
+@Composable
+private fun ContextAwareEditorBottomBar(
+    selectedClip: TimelineClip?,
+    activeSheet: EditorBottomSheetType,
+    isKhmer: Boolean,
+    onDeselectClip: () -> Unit,
+    onSelectToolSheet: (EditorBottomSheetType) -> Unit,
+    onSplit: () -> Unit,
+    onSpeed: () -> Unit,
+    onCrop: () -> Unit,
+    onVolumeOrStyle: () -> Unit,
+    onKeyframe: () -> Unit,
+    onReplace: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val colors = AurisTheme.colors
+
+    Surface(
+        color = colors.bg,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+            AnimatedContent(
+                targetState = selectedClip != null,
+                transitionSpec = {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+                },
+                label = "editor_context_bottom_bar"
+            ) { hasSelection ->
+                if (!hasSelection) {
+                    val primaryActions = listOf(
+                        EditorDockAction(
+                            "tool_edit", "Edit", "កែសម្រួល", Icons.Outlined.ContentCut,
+                            activeSheet == EditorBottomSheetType.EDIT
+                        ) { onSelectToolSheet(EditorBottomSheetType.EDIT) },
+                        EditorDockAction(
+                            "tool_audio", "Audio", "សំឡេង", Icons.Outlined.MusicNote,
+                            activeSheet == EditorBottomSheetType.AUDIO
+                        ) { onSelectToolSheet(EditorBottomSheetType.AUDIO) },
+                        EditorDockAction(
+                            "tool_text", "Text", "អក្សរ", Icons.Outlined.TextFields,
+                            activeSheet == EditorBottomSheetType.TEXT
+                        ) { onSelectToolSheet(EditorBottomSheetType.TEXT) },
+                        EditorDockAction(
+                            "tool_captions", "Captions", "ចំណងជើង", Icons.Outlined.ClosedCaption,
+                            activeSheet == EditorBottomSheetType.CAPTIONS
+                        ) { onSelectToolSheet(EditorBottomSheetType.CAPTIONS) },
+                        EditorDockAction(
+                            "tool_effects", "Effects", "បែបផែន", Icons.Outlined.AutoFixHigh,
+                            activeSheet == EditorBottomSheetType.EFFECTS
+                        ) { onSelectToolSheet(EditorBottomSheetType.EFFECTS) },
+                        EditorDockAction(
+                            "tool_overlay", "Overlay", "ផ្ទាំងលើ", Icons.Outlined.Layers,
+                            activeSheet == EditorBottomSheetType.OVERLAY
+                        ) { onSelectToolSheet(EditorBottomSheetType.OVERLAY) },
+                        EditorDockAction(
+                            "tool_filters", "Filters", "ពណ៌", Icons.Outlined.FilterVintage,
+                            activeSheet == EditorBottomSheetType.FILTERS
+                        ) { onSelectToolSheet(EditorBottomSheetType.FILTERS) },
+                        EditorDockAction(
+                            "tool_adjust", "Adjust", "កែពណ៌", Icons.Outlined.Tune,
+                            activeSheet == EditorBottomSheetType.ADJUST
+                        ) { onSelectToolSheet(EditorBottomSheetType.ADJUST) },
+                        EditorDockAction(
+                            "tool_canvas", "Canvas", "ស៊ុម", Icons.Outlined.AspectRatio,
+                            activeSheet == EditorBottomSheetType.CANVAS
+                        ) { onSelectToolSheet(EditorBottomSheetType.CANVAS) },
+                        EditorDockAction(
+                            "tool_stickers", "Draw", "គូរ", Icons.Outlined.Draw,
+                            activeSheet == EditorBottomSheetType.STICKERS
+                        ) { onSelectToolSheet(EditorBottomSheetType.STICKERS) }
+                    )
+
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(primaryActions, key = { it.id }) { item ->
+                            BottomBarToolCell(item = item, isKhmer = isKhmer)
+                        }
+                    }
+                } else {
+                    val isTextClip = selectedClip?.trackType == TrackType.TEXT || selectedClip?.trackType == TrackType.SUBTITLE
+                    val clipActions = listOf(
+                        EditorDockAction("ctx_split_btn", "Split", "បំបែក", Icons.Outlined.ContentCut, onClick = onSplit),
+                        EditorDockAction(
+                            "ctx_speed_btn",
+                            if ((selectedClip?.speed ?: 1f) != 1f) "${selectedClip?.speed}x" else "Speed",
+                            "ល្បឿន",
+                            Icons.Outlined.Speed,
+                            onClick = onSpeed
+                        ),
+                        EditorDockAction(
+                            "ctx_volume_btn",
+                            if (isTextClip) "Style" else "Volume",
+                            if (isTextClip) "រចនា" else "សំឡេង",
+                            if (isTextClip) Icons.Outlined.TextFields else Icons.Outlined.VolumeUp,
+                            onClick = onVolumeOrStyle
+                        ),
+                        EditorDockAction("ctx_crop_btn", "Crop", "កាត់ស៊ុម", Icons.Outlined.Crop, onClick = onCrop),
+                        EditorDockAction("ctx_keyframe_btn", "Animate", "ចលនា", Icons.Outlined.Animation, onClick = onKeyframe),
+                        EditorDockAction("ctx_replace_btn", "Replace", "ជំនួស", Icons.Outlined.SwapHoriz, onClick = onReplace),
+                        EditorDockAction("ctx_delete_btn", "Delete", "លុប", Icons.Outlined.DeleteOutline, isDanger = true, onClick = onDelete)
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Circular '<' Back button to deselect clip cleanly
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .aurisClickable(onClick = onDeselectClip)
+                                .testTag("ctx_deselect_clip_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                color = colors.surface,
+                                shape = CircleShape,
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                        contentDescription = if (isKhmer) "ត្រឡប់ទៅឧបករណ៍" else "Back to tools",
+                                        tint = colors.text,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            items(clipActions, key = { it.id }) { item ->
+                                BottomBarToolCell(item = item, isKhmer = isKhmer)
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun BottomBarToolCell(
+    item: EditorDockAction,
+    isKhmer: Boolean
+) {
+    val colors = AurisTheme.colors
+    val tint = when {
+        item.isDanger -> colors.danger
+        item.isSelected -> colors.amber
+        else -> colors.text
+    }
+    val textColor = when {
+        item.isDanger -> colors.danger
+        item.isSelected -> colors.amber
+        else -> colors.muted
+    }
+
+    Column(
+        modifier = Modifier
+            .width(62.dp)
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (item.isSelected) colors.amberSoft else Color.Transparent)
+            .aurisClickable(onClick = item.onClick)
+            .padding(vertical = 6.dp, horizontal = 2.dp)
+            .testTag(item.id),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = item.icon,
+            contentDescription = item.labelEn,
+            tint = tint,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = if (isKhmer) item.labelKm else item.labelEn,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (item.isSelected) FontWeight.Bold else FontWeight.Medium,
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1142,331 +1534,6 @@ private fun DrawScope.drawCanvasStroke(stroke: DrawingStroke) {
     }
 }
 
-@Composable
-private fun PlaybackTransportBar(
-    state: EditorWorkspaceState,
-    onTogglePlay: () -> Unit,
-    onStepBackward: () -> Unit,
-    onStepForward: () -> Unit,
-    onToggleSafeArea: () -> Unit,
-    onToggleBeforeAfter: () -> Unit,
-    onToggleFullscreen: () -> Unit
-) {
-    val colors = AurisTheme.colors
-    val spacing = AurisTheme.spacing
-
-    Surface(
-        color = colors.surface,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column {
-            HorizontalDivider(color = colors.divider)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Precision Timecode Readout (MM:SS.FF)
-                Text(
-                    text = "${formatTimecodeMs(state.currentPlayheadMs)} / ${formatTimecodeMs(state.totalDurationMs)}",
-                    fontFamily = EditorMonoFontFamily,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.amber
-                )
-
-                // Center Play / Pause & Frame Stepping
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    IconButton(
-                        onClick = onStepBackward,
-                        modifier = Modifier
-                            .size(spacing.minTouchTarget)
-                            .testTag("editor_step_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.SkipPrevious,
-                            contentDescription = "Previous Frame",
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(colors.amber)
-                            .aurisClickable(onClick = onTogglePlay)
-                            .testTag("editor_play_pause_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            contentDescription = if (state.isPlaying) "Pause" else "Play",
-                            tint = colors.onAmber,
-                            modifier = Modifier.size(spacing.iconSize)
-                        )
-                    }
-                    IconButton(
-                        onClick = onStepForward,
-                        modifier = Modifier
-                            .size(spacing.minTouchTarget)
-                            .testTag("editor_step_forward_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.SkipNext,
-                            contentDescription = "Next Frame",
-                            tint = colors.text,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                // Right Viewport Utilities
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onToggleSafeArea,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .testTag("toggle_safe_area_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.GridOn,
-                            contentDescription = "Safe Area Guides",
-                            tint = if (state.canvasConfig.showSafeAreaGuides) colors.amber else colors.muted,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onToggleBeforeAfter,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .testTag("toggle_before_after_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Compare,
-                            contentDescription = "Before / After Filter Compare",
-                            tint = if (state.showBeforeAfterComparison) colors.amber else colors.muted,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onToggleFullscreen,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .testTag("toggle_fullscreen_button")
-                    ) {
-                        Icon(
-                            imageVector = if (state.isFullscreenPreview) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
-                            contentDescription = "Fullscreen Preview",
-                            tint = colors.text,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContextualClipQuickBar(
-    selectedClip: TimelineClip?,
-    onSplit: () -> Unit,
-    onSpeed: () -> Unit,
-    onCrop: () -> Unit,
-    onKeyframe: () -> Unit,
-    onVolume: () -> Unit,
-    onReplace: () -> Unit,
-    onDelete: () -> Unit,
-    onQuickAddMedia: () -> Unit,
-    onQuickAddAudio: () -> Unit,
-    onQuickAddText: () -> Unit,
-    onQuickAddSubtitles: () -> Unit
-) {
-    val colors = AurisTheme.colors
-
-    Surface(
-        color = colors.surface,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column {
-            HorizontalDivider(color = colors.divider)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (selectedClip == null) {
-                    ContextActionChip("Add Media", Icons.Outlined.Add, "ctx_quick_add_media", onQuickAddMedia)
-                    ContextActionChip("Audio File", Icons.Outlined.MusicNote, "ctx_quick_add_audio", onQuickAddAudio)
-                    ContextActionChip("Text", Icons.Outlined.TextFields, "ctx_quick_add_text", onQuickAddText)
-                    ContextActionChip("Captions", Icons.Outlined.ClosedCaption, "ctx_quick_add_subs", onQuickAddSubtitles)
-                } else {
-                    val accent = trackColorFor(selectedClip.trackType)
-                    Surface(
-                        color = accent.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
-                    ) {
-                        Text(
-                            text = selectedClip.title.take(18),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-
-                    ContextActionChip("Split", Icons.Outlined.ContentCut, "ctx_split_btn", onSplit)
-                    ContextActionChip("Speed (${selectedClip.speed}x)", Icons.Outlined.Speed, "ctx_speed_btn", onSpeed)
-                    ContextActionChip("Crop", Icons.Outlined.Crop, "ctx_crop_btn", onCrop)
-                    ContextActionChip("Keyframe", Icons.Outlined.Animation, "ctx_keyframe_btn", onKeyframe)
-                    ContextActionChip("Volume", Icons.Outlined.VolumeUp, "ctx_volume_btn", onVolume)
-                    ContextActionChip("Replace", Icons.Outlined.SwapHoriz, "ctx_replace_btn", onReplace)
-                    ContextActionChip("Delete", Icons.Outlined.DeleteOutline, "ctx_delete_btn", onDelete, isDanger = true)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContextActionChip(
-    label: String,
-    icon: ImageVector,
-    testTag: String,
-    onClick: () -> Unit,
-    isDanger: Boolean = false
-) {
-    val colors = AurisTheme.colors
-    Surface(
-        modifier = Modifier
-            .heightIn(min = 34.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .aurisClickable(onClick = onClick)
-            .testTag(testTag),
-        color = if (isDanger) colors.dangerSoft else colors.surface2,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, if (isDanger) colors.danger.copy(alpha = 0.35f) else colors.divider)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (isDanger) colors.danger else colors.text,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isDanger) colors.danger else colors.text
-            )
-        }
-    }
-}
-
-private data class PrimaryToolItem(
-    val sheet: EditorBottomSheetType,
-    val labelEn: String,
-    val labelKm: String,
-    val icon: ImageVector,
-    val tag: String
-)
-
-@Composable
-private fun PrimaryEditorToolbar(
-    activeSheet: EditorBottomSheetType,
-    isKhmer: Boolean,
-    onSelectToolSheet: (EditorBottomSheetType) -> Unit
-) {
-    val colors = AurisTheme.colors
-    val tools = listOf(
-        PrimaryToolItem(EditorBottomSheetType.EDIT, "Edit", "កែសម្រួល", Icons.Outlined.ContentCut, "tool_edit"),
-        PrimaryToolItem(EditorBottomSheetType.AUDIO, "Audio", "សំឡេង", Icons.Outlined.MusicNote, "tool_audio"),
-        PrimaryToolItem(EditorBottomSheetType.TEXT, "Text", "អក្សរខ្មែរ", Icons.Outlined.TextFields, "tool_text"),
-        PrimaryToolItem(EditorBottomSheetType.CAPTIONS, "Captions", "ចំណងជើងរង", Icons.Outlined.ClosedCaption, "tool_captions"),
-        PrimaryToolItem(EditorBottomSheetType.OVERLAY, "Overlay", "ផ្ទាំងលើ", Icons.Outlined.Layers, "tool_overlay"),
-        PrimaryToolItem(EditorBottomSheetType.EFFECTS, "Effects", "បែបផែន", Icons.Outlined.AutoFixHigh, "tool_effects"),
-        PrimaryToolItem(EditorBottomSheetType.FILTERS, "Filters", "តម្រងពណ៌", Icons.Outlined.FilterVintage, "tool_filters"),
-        PrimaryToolItem(EditorBottomSheetType.TRANSITION, "Transition", "ចលនាប្តូរ", Icons.Outlined.SwapHoriz, "tool_transition"),
-        PrimaryToolItem(EditorBottomSheetType.ANIMATION, "Keyframe", "ចលនា", Icons.Outlined.Animation, "tool_animation"),
-        PrimaryToolItem(EditorBottomSheetType.SPEED, "Speed", "ល្បឿន", Icons.Outlined.Speed, "tool_speed"),
-        PrimaryToolItem(EditorBottomSheetType.CANVAS, "Canvas", "ទំហំផ្ទាំង", Icons.Outlined.AspectRatio, "tool_canvas"),
-        PrimaryToolItem(EditorBottomSheetType.ADJUST, "Adjust", "កែពណ៌", Icons.Outlined.Tune, "tool_adjust"),
-        PrimaryToolItem(EditorBottomSheetType.STICKERS, "Shapes/Draw", "រូបរាង", Icons.Outlined.EmojiEmotions, "tool_stickers"),
-        PrimaryToolItem(EditorBottomSheetType.TRACKING, "Tracking", "តាមដាន", Icons.Outlined.CenterFocusStrong, "tool_tracking"),
-        PrimaryToolItem(EditorBottomSheetType.AI_TOOLS, "AI Tools", "ឧបករណ៍ AI", Icons.Outlined.AutoAwesome, "tool_ai")
-    )
-
-    Surface(
-        color = colors.surface,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column {
-            HorizontalDivider(color = colors.divider)
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(tools, key = { it.tag }) { item ->
-                    val selected = activeSheet == item.sheet
-                    Column(
-                        modifier = Modifier
-                            .width(68.dp)
-                            .heightIn(min = 52.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) colors.amberSoft else Color.Transparent)
-                            .aurisClickable { onSelectToolSheet(item.sheet) }
-                            .padding(vertical = 8.dp, horizontal = 4.dp)
-                            .testTag(item.tag),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.labelEn,
-                            tint = if (selected) colors.amber else colors.text,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Text(
-                            text = if (isKhmer) item.labelKm else item.labelEn,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) colors.amber else colors.muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun formatTimecodeMs(ms: Long): String {
-    val totalSec = ms / 1000L
-    val mins = totalSec / 60L
-    val secs = totalSec % 60L
-    val frames = ((ms % 1000L) * 30L) / 1000L
-    return String.format(Locale.US, "%02d:%02d.%02d", mins, secs, frames)
-}
-
 private fun parseHexColorSafe(hex: String, fallback: Color): Color {
     return try {
         Color(android.graphics.Color.parseColor(hex))
@@ -1504,9 +1571,7 @@ private fun buildLiveColorFilter(state: EditorWorkspaceState): ColorFilter? {
         return null
     }
 
-    val matrix = ColorMatrix().apply {
-        setToSaturation(sat)
-    }
+    val matrix = ColorMatrix().apply { setToSaturation(sat) }
     val warmShift = adj.temperature * 25f
     val tintShift = adj.tint * 20f
     val contrastMatrix = ColorMatrix(
@@ -1576,7 +1641,6 @@ private fun AudioOutputRoutingDialog(
                     }
                 }
 
-                // Automatic system best-route option
                 val autoSelected = sessionState.preferredOutputDeviceId == null
                 Surface(
                     color = if (autoSelected) colors.amberSoft else colors.surface2,
@@ -1696,4 +1760,3 @@ private fun AudioOutputRoutingDialog(
         }
     )
 }
-

@@ -370,9 +370,9 @@ fun AurisCutRootApp(
             bottomBar = {
                 if (!useNavigationRail) {
                     Column {
-                        HorizontalDivider(thickness = 1.dp, color = colors.divider)
+                        HorizontalDivider(thickness = 0.5.dp, color = colors.divider.copy(alpha = 0.5f))
                         NavigationBar(
-                            containerColor = colors.surface,
+                            containerColor = colors.bg,
                             tonalElevation = 0.dp,
                             windowInsets = NavigationBarDefaults.windowInsets,
                             modifier = Modifier.testTag("bottom_navigation_bar")
@@ -469,6 +469,7 @@ fun AurisCutRootApp(
                                 HomeScreen(
                                     projects = activeProjects,
                                     isKhmer = preferences.isKhmerLocale,
+                                    versionLabel = "v${installedBuild.versionName}",
                                     otaUpdateState = otaUpdateState,
                                     onUpdateBannerClick = {
                                         viewModel.showOtaUpdateDialog()
@@ -479,12 +480,7 @@ fun AurisCutRootApp(
                                     onQuickToolClick = { aspect, sheet ->
                                         pendingQuickToolAspect = aspect
                                         pendingQuickToolSheet = sheet
-                                        viewModel.createNewProjectFromMedia(
-                                            uris = emptyList(),
-                                            initialTitle = "My video project",
-                                            aspectRatio = aspect,
-                                            initialBottomSheet = sheet
-                                        )
+                                        launchMultiMediaPicker(MediaPickIntentMode.QUICK_TOOL_PROJECT)
                                     },
                                     onOpenProject = { project ->
                                         viewModel.openSavedProject(project)
@@ -498,6 +494,9 @@ fun AurisCutRootApp(
                                     onDeleteProject = { id ->
                                         viewModel.deleteProjectToTrash(id)
                                     },
+                                    onViewAllProjectsClick = {
+                                        viewModel.selectTab(MainTab.PROJECTS)
+                                    },
                                     onSettingsClick = {
                                         viewModel.selectTab(MainTab.PROFILE)
                                     }
@@ -510,12 +509,7 @@ fun AurisCutRootApp(
                                     onLaunchTool = { aspect, sheet ->
                                         pendingQuickToolAspect = aspect
                                         pendingQuickToolSheet = sheet
-                                        viewModel.createNewProjectFromMedia(
-                                            uris = emptyList(),
-                                            initialTitle = "My video project",
-                                            aspectRatio = aspect,
-                                            initialBottomSheet = sheet
-                                        )
+                                        launchMultiMediaPicker(MediaPickIntentMode.QUICK_TOOL_PROJECT)
                                     },
                                     onImportMediaClick = {
                                         launchMultiMediaPicker(MediaPickIntentMode.NEW_PROJECT)

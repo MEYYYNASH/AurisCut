@@ -524,7 +524,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         _editorState.value = _editorState.value.copy(showBeforeAfterComparison = comparing)
     }
 
-    fun selectClip(clipId: String) {
+    fun selectClip(clipId: String?) {
         _editorState.value = _editorState.value.copy(selectedClipId = clipId)
     }
 

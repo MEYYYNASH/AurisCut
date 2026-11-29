@@ -100,15 +100,14 @@ fun ProjectsScreen(
                     horizontalArrangement = Arrangement.spacedBy(spacing.sm)
                 ) {
                     Text(
-                        text = if (isKhmer) "គម្រោង • Projects" else "Projects",
+                        text = if (isKhmer) "គម្រោង" else "Projects",
                         style = MaterialTheme.typography.headlineLarge,
                         color = colors.text,
                         fontWeight = FontWeight.Bold
                     )
                     Surface(
                         color = colors.surface,
-                        shape = RoundedCornerShape(radius.pill),
-                        border = BorderStroke(1.dp, colors.divider)
+                        shape = RoundedCornerShape(radius.pill)
                     ) {
                         Text(
                             text = "${activeProjects.size}",

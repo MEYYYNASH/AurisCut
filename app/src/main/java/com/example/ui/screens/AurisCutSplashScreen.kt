@@ -67,9 +67,9 @@ import kotlin.math.hypot
  * Configurable splash timing and readiness constants for AurisCut.
  */
 object AurisSplashConfig {
-    const val MIN_DISPLAY_DURATION_MS: Long = 3000L
-    const val EXIT_IRIS_DURATION_MS: Int = 800
-    const val REDUCED_MOTION_HOLD_MS: Long = 450L
+    const val MIN_DISPLAY_DURATION_MS: Long = 1200L
+    const val EXIT_IRIS_DURATION_MS: Int = 450
+    const val REDUCED_MOTION_HOLD_MS: Long = 300L
     val APP_READY_OVERRIDE: Boolean? = null
     const val FORCE_APP_READY_FOR_PREVIEW: Boolean = true
 }
