@@ -61,6 +61,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ai.configureAppCheck
 import com.example.model.EditorBottomSheetType
+import com.example.model.StudioToolDefinition
 import com.example.ui.screens.EditorWorkspaceScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OtaUpdateDialog
@@ -73,6 +74,7 @@ import com.example.ui.theme.AurisTheme
 import com.example.ui.theme.rememberReducedMotion
 import com.example.viewmodel.AurisCutViewModel
 import com.example.viewmodel.MainTab
+import com.example.viewmodel.executeStudioTool
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -181,6 +183,7 @@ fun AurisCutRootApp(
     var pickMode by remember { mutableStateOf(MediaPickIntentMode.NEW_PROJECT) }
     var pendingQuickToolAspect by remember { mutableStateOf("9:16") }
     var pendingQuickToolSheet by remember { mutableStateOf(EditorBottomSheetType.NONE) }
+    var pendingStudioTool by remember { mutableStateOf<StudioToolDefinition?>(null) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -209,11 +212,16 @@ fun AurisCutRootApp(
                 )
             }
             MediaPickIntentMode.QUICK_TOOL_PROJECT -> {
+                val toolToExecute = pendingStudioTool
+                pendingStudioTool = null
                 viewModel.createNewProjectFromMedia(
                     uris = uris,
-                    initialTitle = "My video project",
+                    initialTitle = toolToExecute?.titleEn ?: "My video project",
                     aspectRatio = pendingQuickToolAspect,
-                    initialBottomSheet = pendingQuickToolSheet
+                    initialBottomSheet = pendingQuickToolSheet,
+                    onReady = {
+                        toolToExecute?.let { viewModel.executeStudioTool(it) }
+                    }
                 )
             }
             MediaPickIntentMode.APPEND_TO_TIMELINE -> {
@@ -264,11 +272,16 @@ fun AurisCutRootApp(
             )
         } catch (_: Exception) {
             if (mode == MediaPickIntentMode.NEW_PROJECT || mode == MediaPickIntentMode.QUICK_TOOL_PROJECT) {
+                val toolToExecute = if (mode == MediaPickIntentMode.QUICK_TOOL_PROJECT) pendingStudioTool else null
+                pendingStudioTool = null
                 viewModel.createNewProjectFromMedia(
                     uris = emptyList(),
-                    initialTitle = "My video project",
+                    initialTitle = toolToExecute?.titleEn ?: "My video project",
                     aspectRatio = if (mode == MediaPickIntentMode.QUICK_TOOL_PROJECT) pendingQuickToolAspect else "9:16",
-                    initialBottomSheet = if (mode == MediaPickIntentMode.QUICK_TOOL_PROJECT) pendingQuickToolSheet else EditorBottomSheetType.NONE
+                    initialBottomSheet = if (mode == MediaPickIntentMode.QUICK_TOOL_PROJECT) pendingQuickToolSheet else EditorBottomSheetType.NONE,
+                    onReady = {
+                        toolToExecute?.let { viewModel.executeStudioTool(it) }
+                    }
                 )
             }
         }
@@ -497,13 +510,45 @@ fun AurisCutRootApp(
                             MainTab.TEMPLATES -> {
                                 ToolsScreen(
                                     isKhmer = preferences.isKhmerLocale,
-                                    onLaunchTool = { aspect, sheet ->
-                                        pendingQuickToolAspect = aspect
-                                        pendingQuickToolSheet = sheet
-                                        launchMultiMediaPicker(MediaPickIntentMode.QUICK_TOOL_PROJECT)
-                                    },
-                                    onImportMediaClick = {
-                                        launchMultiMediaPicker(MediaPickIntentMode.NEW_PROJECT)
+                                    hasActiveProject = activeProjects.isNotEmpty(),
+                                    onExecuteTool = { tool ->
+                                        val latestProject = activeProjects.firstOrNull()
+                                        if (latestProject != null && !tool.requiresMediaPick) {
+                                            viewModel.openSavedProject(latestProject)
+                                            when {
+                                                tool.requiresAudioPick -> {
+                                                    try {
+                                                        audioFilePickerLauncher.launch(arrayOf("audio/*"))
+                                                    } catch (_: Exception) {
+                                                        viewModel.executeStudioTool(tool)
+                                                    }
+                                                }
+                                                tool.requiresOverlayPick -> {
+                                                    launchMultiMediaPicker(MediaPickIntentMode.ADD_PIP_OVERLAY)
+                                                }
+                                                tool.requiresReplacePick -> {
+                                                    try {
+                                                        singleReplacePickerLauncher.launch(
+                                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                                                        )
+                                                    } catch (_: Exception) {
+                                                        viewModel.executeStudioTool(tool)
+                                                    }
+                                                }
+                                                else -> {
+                                                    viewModel.executeStudioTool(tool)
+                                                }
+                                            }
+                                        } else {
+                                            pendingQuickToolAspect = tool.defaultAspectRatio
+                                            pendingQuickToolSheet = if (tool.openSheetAfterRun) {
+                                                tool.targetSheet
+                                            } else {
+                                                EditorBottomSheetType.NONE
+                                            }
+                                            pendingStudioTool = tool
+                                            launchMultiMediaPicker(MediaPickIntentMode.QUICK_TOOL_PROJECT)
+                                        }
                                     }
                                 )
                             }

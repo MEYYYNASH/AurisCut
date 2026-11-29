@@ -6,6 +6,7 @@ import com.example.update.GitHubUpdateService
 import com.example.update.ReleaseMetadata
 import com.example.update.VersionComparator
 import com.example.update.VersionComparisonOutcome
+import com.example.viewmodel.executeStudioTool
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -418,5 +419,59 @@ class ExampleRobolectricTest {
         } finally {
             fakeApk.delete()
         }
+    }
+
+    @Test
+    fun `StudioToolCatalog200 registers exactly 200 unique tools and every single one executes cleanly`() {
+        val allTools = com.example.model.StudioToolCatalog200.allTools
+        assertEquals(200, allTools.size)
+        assertEquals(200, com.example.model.StudioToolCatalog200.byId.size)
+
+        val sumByCategory = com.example.model.StudioToolCategory.entries.sumOf { cat ->
+            com.example.model.StudioToolCatalog200.toolsForCategory(cat).size
+        }
+        assertEquals(200, sumByCategory)
+
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val vm = com.example.viewmodel.AurisCutViewModel(app)
+        vm.addTextClip(text = "Base Title", isSubtitle = false)
+        vm.addTextClip(text = "Base Subtitle", isSubtitle = true)
+
+        allTools.forEach { tool ->
+            // Ensure there is always a selected clip available even after delete tools run
+            if (vm.editorState.value.clips.isEmpty()) {
+                vm.addTextClip(text = "Re-seeded clip", isSubtitle = false)
+            }
+            if (vm.editorState.value.selectedClipId == null) {
+                vm.selectClip(vm.editorState.value.clips.firstOrNull()?.id)
+            }
+            val executed = vm.executeStudioTool(tool)
+            assertTrue("Tool ${tool.id} failed to execute", executed)
+        }
+
+        // Verify concrete engine mutations across representative categories
+        assertTrue(vm.executeStudioTool("vid_ratio_16_9"))
+        assertEquals("16:9", vm.editorState.value.canvasConfig.aspectRatio)
+
+        assertTrue(vm.executeStudioTool("clr_filter_cinematic"))
+        assertEquals("Cinematic", vm.editorState.value.activeFilterPreset)
+
+        assertTrue(vm.executeStudioTool("fx_digital_glitch"))
+        assertTrue(vm.editorState.value.clips.any { it.trackType == com.example.model.TrackType.EFFECT && it.title.startsWith("Digital Glitch") })
+
+        assertTrue(vm.executeStudioTool("vid_speed_050"))
+        assertEquals(0.5f, vm.editorState.value.selectedClip?.speed ?: 0f, 0.01f)
+
+        assertTrue(vm.executeStudioTool("aud_eq_bass"))
+        assertEquals("Bass Boost", vm.editorState.value.selectedClip?.eqPreset)
+
+        assertTrue(vm.executeStudioTool("trn_3d_cube"))
+        assertEquals("3D Cube", vm.editorState.value.selectedClip?.transitionAfter)
+
+        assertTrue(vm.executeStudioTool("kf_add_scale"))
+        assertTrue(vm.editorState.value.selectedClip?.keyframes?.any { it.property == "Scale" } == true)
+
+        assertTrue(vm.executeStudioTool("ovl_shape_star"))
+        assertTrue(vm.editorState.value.drawingStrokes.isNotEmpty())
     }
 }

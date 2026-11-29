@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.BluetoothAudio
@@ -142,6 +143,7 @@ import com.example.ui.theme.aurisPressScale
 import com.example.viewmodel.AurisCutViewModel
 import com.example.viewmodel.EditorWorkspaceState
 import com.example.viewmodel.ExportCapabilityState
+import com.example.viewmodel.executeStudioTool
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -163,6 +165,7 @@ fun EditorWorkspaceScreen(
     val colors = AurisTheme.colors
     val audioSessionState by viewModel.audioSessionState.collectAsStateWithLifecycle()
     var showAudioRouteDialog by remember { mutableStateOf(false) }
+    var showAll200ToolsSheet by remember { mutableStateOf(false) }
 
     // Auto-dismiss floating status pill after 2.2s so layout never jumps
     LaunchedEffect(state.statusBannerMessage) {
@@ -288,6 +291,7 @@ fun EditorWorkspaceScreen(
                 isKhmer = isKhmer,
                 onDeselectClip = { viewModel.selectClip(null) },
                 onSelectToolSheet = { sheet -> viewModel.openBottomSheet(sheet) },
+                onOpenAll200Tools = { showAll200ToolsSheet = true },
                 onSplit = { viewModel.splitSelectedClipAtPlayhead() },
                 onSpeed = { viewModel.openBottomSheet(EditorBottomSheetType.SPEED) },
                 onCrop = { viewModel.openBottomSheet(EditorBottomSheetType.EDIT) },
@@ -320,6 +324,22 @@ fun EditorWorkspaceScreen(
             onRequestImportAudio = onRequestImportAudio,
             onRequestVoicePermissionAndRecord = onRequestVoicePermissionAndRecord,
             onDismiss = { viewModel.openBottomSheet(EditorBottomSheetType.NONE) }
+        )
+    }
+
+    if (showAll200ToolsSheet) {
+        Editor200ToolsBottomSheet(
+            isKhmer = isKhmer,
+            onExecuteTool = { tool ->
+                showAll200ToolsSheet = false
+                when {
+                    tool.requiresOverlayPick -> onRequestAddMedia(true)
+                    tool.requiresReplacePick -> onRequestReplaceMedia()
+                    tool.requiresAudioPick -> onRequestImportAudio()
+                    else -> viewModel.executeStudioTool(tool)
+                }
+            },
+            onDismiss = { showAll200ToolsSheet = false }
         )
     }
 
@@ -1244,6 +1264,7 @@ private fun ContextAwareEditorBottomBar(
     isKhmer: Boolean,
     onDeselectClip: () -> Unit,
     onSelectToolSheet: (EditorBottomSheetType) -> Unit,
+    onOpenAll200Tools: () -> Unit,
     onSplit: () -> Unit,
     onSpeed: () -> Unit,
     onCrop: () -> Unit,
@@ -1269,6 +1290,10 @@ private fun ContextAwareEditorBottomBar(
             ) { hasSelection ->
                 if (!hasSelection) {
                     val primaryActions = listOf(
+                        EditorDockAction(
+                            "tool_all_200", "200 Tools", "២០០ ឧបករណ៍", Icons.Outlined.Apps,
+                            false
+                        ) { onOpenAll200Tools() },
                         EditorDockAction(
                             "tool_edit", "Edit", "កែសម្រួល", Icons.Outlined.ContentCut,
                             activeSheet == EditorBottomSheetType.EDIT
@@ -1339,6 +1364,7 @@ private fun ContextAwareEditorBottomBar(
                         ),
                         EditorDockAction("ctx_crop_btn", "Crop", "កាត់ស៊ុម", Icons.Outlined.Crop, onClick = onCrop),
                         EditorDockAction("ctx_keyframe_btn", "Animate", "ចលនា", Icons.Outlined.Animation, onClick = onKeyframe),
+                        EditorDockAction("ctx_all_200_btn", "200 Tools", "២០០ ឧបករណ៍", Icons.Outlined.Apps, onClick = onOpenAll200Tools),
                         EditorDockAction("ctx_replace_btn", "Replace", "ជំនួស", Icons.Outlined.SwapHoriz, onClick = onReplace),
                         EditorDockAction("ctx_delete_btn", "Delete", "លុប", Icons.Outlined.DeleteOutline, isDanger = true, onClick = onDelete)
                     )

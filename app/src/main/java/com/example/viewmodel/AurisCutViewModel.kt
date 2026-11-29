@@ -263,7 +263,8 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
         uris: List<Uri>,
         initialTitle: String = "My video project",
         aspectRatio: String = "9:16",
-        initialBottomSheet: EditorBottomSheetType = EditorBottomSheetType.NONE
+        initialBottomSheet: EditorBottomSheetType = EditorBottomSheetType.NONE,
+        onReady: () -> Unit = {}
     ) {
         viewModelScope.launch {
             val initialClips = withContext(Dispatchers.IO) {
@@ -307,6 +308,7 @@ class AurisCutViewModel(application: Application) : AndroidViewModel(application
                 }
             )
             _isEditorOpen.value = true
+            onReady()
         }
     }
 
