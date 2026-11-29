@@ -2,16 +2,16 @@
   "versionName": "1.2.6",
   "versionCode": 8,
   "releaseDate": "2026-11-29",
-  "releaseTimestampMs": 1795992065008,
+  "releaseTimestampMs": 1795994233192,
   "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.2.6/AurisCut-v1.2.6.apk",
-  "sha256": "4949b6c10d8975023ba3df0a799a3121c4f833200d28fa1ac37db00ea0d8acd4",
+  "sha256": "dab3e25409a94f7a7e9e760bc9bdfbadd3ba8910b2c026f38909b9e9c60dea02",
   "mandatory": false,
   "notes": [
+    "feat: introduce studio tool catalog",
     "refactor: migrate to AndroidX Splash Screen API",
     "test: optimize Robolectric CI and update splash config",
     "feat: update app version and optimize UI/UX",
-    "feat: upgrade to v1.2.0 and enhance media playback",
-    "build(ci): improve keystore decoding robustness"
+    "feat: upgrade to v1.2.0 and enhance media playback"
   ],
   "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.2.6"
 }
