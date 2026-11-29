@@ -2,16 +2,16 @@
   "versionName": "1.2.5",
   "versionCode": 7,
   "releaseDate": "2026-11-28",
-  "releaseTimestampMs": 1795866000000,
+  "releaseTimestampMs": 1795917348218,
   "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.2.5/AurisCut-v1.2.5.apk",
-  "sha256": "",
+  "sha256": "830b87ed14a65665ef056c694995bef9b8b9f585af6a25612633bdc13656dfaa",
   "mandatory": false,
   "notes": [
-    "Redesign: Clean matte-dark obsidian UI across Home, Tools, Projects, Settings, and Editor",
-    "Redesign: Minimal Home with 4 quick-action tiles, high-contrast New Project hero card, and borderless project rows",
-    "Redesign: Larger video preview with auto-dismissing frosted status pills and a single sleek transport pill bar",
-    "Redesign: Borderless multi-track timeline with floating pill duration chips, audio waveforms, and tactile + media button",
-    "Redesign: One context-aware bottom toolbar that switches smoothly between studio tools and selected clip actions"
+    "test: optimize Robolectric CI and update splash config",
+    "feat: update app version and optimize UI/UX",
+    "feat: upgrade to v1.2.0 and enhance media playback",
+    "build(ci): improve keystore decoding robustness",
+    "chore(release): bump version to 1.1.9"
   ],
   "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.2.5"
 }
