@@ -41,6 +41,14 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Cache Robolectric Maven SDKs
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: robolectric-m2-${{ runner.os }}-sdk36
+          restore-keys: |
+            robolectric-m2-${{ runner.os }}-
+
       - name: Restore optional Google Services config from secret
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}

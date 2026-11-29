@@ -261,9 +261,9 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `AurisSplashConfig defaults enforce 3s minimum display and 800ms iris exit`() {
-        assertEquals(3000L, com.example.ui.screens.AurisSplashConfig.MIN_DISPLAY_DURATION_MS)
-        assertEquals(800, com.example.ui.screens.AurisSplashConfig.EXIT_IRIS_DURATION_MS)
+    fun `AurisSplashConfig defaults enforce fast 1_2s minimum display and 450ms iris exit`() {
+        assertEquals(1200L, com.example.ui.screens.AurisSplashConfig.MIN_DISPLAY_DURATION_MS)
+        assertEquals(450, com.example.ui.screens.AurisSplashConfig.EXIT_IRIS_DURATION_MS)
     }
 
     @Test
