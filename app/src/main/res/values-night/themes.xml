@@ -5,9 +5,11 @@
         <item name="android:windowBackground">@color/splash_bg_dark</item>
     </style>
 
-    <style name="Theme.AurisCut.Splash" parent="Theme.SplashScreen">
+    <style name="Theme.AurisCut.Splash.Base" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_bg_dark</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_tile</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_brand</item>
         <item name="postSplashScreenTheme">@style/Theme.MyApplication</item>
     </style>
+
+    <style name="Theme.AurisCut.Splash" parent="Theme.AurisCut.Splash.Base" />
 </resources>

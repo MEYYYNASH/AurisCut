@@ -2,12 +2,18 @@
 <resources>
 
     <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">@color/splash_bg_light</item>
+        <item name="android:windowBackground">@color/splash_bg_dark</item>
     </style>
 
-    <style name="Theme.AurisCut.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_bg_light</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_tile</item>
+    <!--
+        Dark-first matte obsidian splash theme matching AurisCut's default studio workspace (#0E0E10),
+        preventing a blinding white-to-dark flash on phones set to system Light mode.
+    -->
+    <style name="Theme.AurisCut.Splash.Base" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_bg_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_brand</item>
         <item name="postSplashScreenTheme">@style/Theme.MyApplication</item>
     </style>
+
+    <style name="Theme.AurisCut.Splash" parent="Theme.AurisCut.Splash.Base" />
 </resources>

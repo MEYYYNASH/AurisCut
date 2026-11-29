@@ -57,18 +57,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
 import com.example.model.EditorBottomSheetType
-import com.example.ui.screens.AurisCutSplashOverlay
-import com.example.ui.screens.AurisSplashConfig
 import com.example.ui.screens.EditorWorkspaceScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OtaUpdateDialog
 import com.example.ui.screens.ProfileAndSettingsScreen
 import com.example.ui.screens.ProjectsScreen
 import com.example.ui.screens.ToolsScreen
+import com.example.ui.screens.configureAurisCutSplashScreen
 import com.example.ui.theme.AurisCutTheme
 import com.example.ui.theme.AurisTheme
 import com.example.ui.theme.rememberReducedMotion
@@ -77,13 +76,17 @@ import com.example.viewmodel.MainTab
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Must be called BEFORE super.onCreate() so AndroidX SplashScreen swaps the window theme cleanly
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
 
-        // Instant hand-off from Android 12+ system splash to Compose splash with zero flash
-        splashScreen.setOnExitAnimationListener { splashViewProvider ->
-            splashViewProvider.remove()
-        }
+        // Obtain ViewModel early so the system splash holds strictly until initial preferences are ready
+        val viewModel = ViewModelProvider(this)[AurisCutViewModel::class.java]
+        configureAurisCutSplashScreen(
+            splashScreen = splashScreen,
+            context = this,
+            isInitialDataReady = { viewModel.isInitialDataReady.value }
+        )
 
         // Route hardware volume keys directly to STREAM_MUSIC for consistent editor playback volume
         volumeControlStream = AudioManager.STREAM_MUSIC
@@ -93,11 +96,9 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            val viewModel: AurisCutViewModel = viewModel()
             val preferences by viewModel.preferencesState.collectAsStateWithLifecycle()
             val initialDataReady by viewModel.isInitialDataReady.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
-            var showSplash by rememberSaveable { mutableStateOf(true) }
             var appearanceMode by rememberSaveable {
                 mutableStateOf(if (preferences.isDarkTheme) "Dark" else "Light")
             }
@@ -106,44 +107,34 @@ class MainActivity : ComponentActivity() {
                 "Light" -> false
                 else -> true
             }
-            val barDark = if (showSplash) systemDark else effectiveDark
 
             SideEffect {
                 enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.auto(
                         AndroidColor.TRANSPARENT,
                         AndroidColor.TRANSPARENT
-                    ) { barDark },
+                    ) { effectiveDark },
                     navigationBarStyle = SystemBarStyle.auto(
                         AndroidColor.TRANSPARENT,
                         AndroidColor.TRANSPARENT
-                    ) { barDark }
+                    ) { effectiveDark }
                 )
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                AurisCutTheme(darkTheme = effectiveDark) {
-                    AurisCutRootApp(
-                        viewModel = viewModel,
-                        appearanceMode = appearanceMode,
-                        suppressOtaModal = showSplash,
-                        onAppearanceModeChange = { mode ->
-                            appearanceMode = mode
-                            when (mode) {
-                                "System" -> viewModel.setDarkTheme(systemDark)
-                                "Light" -> viewModel.setDarkTheme(false)
-                                "Dark" -> viewModel.setDarkTheme(true)
-                            }
+            AurisCutTheme(darkTheme = effectiveDark) {
+                AurisCutRootApp(
+                    viewModel = viewModel,
+                    appearanceMode = appearanceMode,
+                    suppressOtaModal = !initialDataReady,
+                    onAppearanceModeChange = { mode ->
+                        appearanceMode = mode
+                        when (mode) {
+                            "System" -> viewModel.setDarkTheme(systemDark)
+                            "Light" -> viewModel.setDarkTheme(false)
+                            "Dark" -> viewModel.setDarkTheme(true)
                         }
-                    )
-                }
-
-                if (showSplash) {
-                    AurisCutSplashOverlay(
-                        isAppReady = AurisSplashConfig.APP_READY_OVERRIDE ?: initialDataReady,
-                        onSplashFinished = { showSplash = false }
-                    )
-                }
+                    }
+                )
             }
         }
     }

@@ -86,7 +86,7 @@ import java.util.Locale
 fun HomeScreen(
     projects: List<ProjectEntity>,
     isKhmer: Boolean,
-    versionLabel: String = "v1.2.5",
+    versionLabel: String = "v1.2.6",
     isLoadingProjects: Boolean = false,
     otaUpdateState: OtaUpdateState = OtaUpdateState.Idle,
     onUpdateBannerClick: () -> Unit = {},

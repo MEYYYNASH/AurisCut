@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <!--
+        Android 12+ SplashScreen icon specification:
+        - Canvas: 288x288dp
+        - Safe circular mask: 160dp diameter (radius 80dp around 144,144)
+        - AurisCut amber squircle tile: 104x104dp centered at (144,144), max corner radius from center ~59.6dp < 80dp
+    -->
+    <path
+        android:fillColor="#FFB020"
+        android:pathData="M125.7,92 H162.3 A33.7,33.7 0 0 1 196,125.7 V162.3 A33.7,33.7 0 0 1 162.3,196 H125.7 A33.7,33.7 0 0 1 92,162.3 V125.7 A33.7,33.7 0 0 1 125.7,92 Z" />
+    <!-- Upper cut play-blade (#1A1403) mapped from AurisCut 34x34 brand grid -->
+    <path
+        android:fillColor="#1A1403"
+        android:pathData="M131.76,122.13 L150.55,133.88 L131.76,153.73 Z" />
+    <!-- Lower cut play-blade (#1A1403) mapped from AurisCut 34x34 brand grid -->
+    <path
+        android:fillColor="#1A1403"
+        android:pathData="M131.76,165.29 L157.49,138.22 L168.38,145.07 L131.76,167.98 Z" />
+</vector>

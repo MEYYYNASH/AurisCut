@@ -1,17 +1,16 @@
 {
-  "versionName": "1.2.5",
-  "versionCode": 7,
-  "releaseDate": "2026-11-28",
-  "releaseTimestampMs": 1795917348218,
-  "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.2.5/AurisCut-v1.2.5.apk",
-  "sha256": "830b87ed14a65665ef056c694995bef9b8b9f585af6a25612633bdc13656dfaa",
+  "versionName": "1.2.6",
+  "versionCode": 8,
+  "releaseDate": "2026-11-29",
+  "releaseTimestampMs": 1795991600000,
+  "apkUrl": "https://github.com/MEYYYNASH/AurisCut/releases/download/v1.2.6/AurisCut-v1.2.6.apk",
+  "sha256": "",
   "mandatory": false,
   "notes": [
-    "test: optimize Robolectric CI and update splash config",
-    "feat: update app version and optimize UI/UX",
-    "feat: upgrade to v1.2.0 and enhance media playback",
-    "build(ci): improve keystore decoding robustness",
-    "chore(release): bump version to 1.1.9"
+    "Startup: Migrated to pure native AndroidX Splash Screen API with zero artificial delay and automatic readiness handoff",
+    "Startup: Complete 288dp AurisCut brand vector safely inset for Android 12-16 circular masks with icon_preferred behavior",
+    "Startup: Pixel-exact obsidian #0E0E10 splash background and reduced-motion-aware 220ms native exit animation",
+    "CI & Stability: Fixed Robolectric test suite and added Google Maven Central mirror for reliable builds"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.2.5"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AurisCut/releases/tag/v1.2.6"
 }

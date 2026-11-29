@@ -261,9 +261,12 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `AurisSplashConfig defaults enforce fast 1_2s minimum display and 450ms iris exit`() {
-        assertEquals(1200L, com.example.ui.screens.AurisSplashConfig.MIN_DISPLAY_DURATION_MS)
-        assertEquals(450, com.example.ui.screens.AurisSplashConfig.EXIT_IRIS_DURATION_MS)
+    fun `AurisSplashConfig holds native splash only until ready or failsafe timeout`() {
+        assertEquals(220L, com.example.ui.screens.AurisSplashConfig.EXIT_ANIMATION_DURATION_MS)
+        assertEquals(1500L, com.example.ui.screens.AurisSplashConfig.STARTUP_FAILSAFE_TIMEOUT_MS)
+        assertTrue(com.example.ui.screens.AurisSplashConfig.shouldKeepSplashOnScreen(isInitialDataReady = false, elapsedSinceLaunchMs = 80L))
+        assertFalse(com.example.ui.screens.AurisSplashConfig.shouldKeepSplashOnScreen(isInitialDataReady = true, elapsedSinceLaunchMs = 80L))
+        assertFalse(com.example.ui.screens.AurisSplashConfig.shouldKeepSplashOnScreen(isInitialDataReady = false, elapsedSinceLaunchMs = 1500L))
     }
 
     @Test

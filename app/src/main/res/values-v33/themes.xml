@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 13+ (API 33+): Guarantee the branded AurisCut icon displays rather than a blank solid window -->
+    <style name="Theme.AurisCut.Splash" parent="Theme.AurisCut.Splash.Base">
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+</resources>
